@@ -362,6 +362,60 @@ export const apiSections: readonly ApiSectionSpec[] = [
 		]
 	},
 	{
+		id: 'mcp',
+		title: 'MCP connector',
+		tagline: 'Read the mailbox from MCP clients (e.g. Claude custom connectors) with OAuth 2.1 sign-in.',
+		endpoints: [
+			{
+				id: 'mcp-endpoint',
+				method: 'POST',
+				path: '/mcp',
+				summary: 'MCP server (streamable HTTP)',
+				description:
+					'JSON-RPC 2.0 over POST with `Authorization: Bearer <access_token>`. Stateless; responses are plain JSON. Tools: `list_folders`, `list_messages`, `search_messages`, `get_message` (scope `mail.read`) and `mark_read` (scope `mail.modify`). Nothing can send, move or delete mail. Without a valid token it answers 401 with a `WWW-Authenticate` header pointing at the protected-resource metadata.',
+				auth: 'public',
+				notes:
+					'Add the connector by URL (`https://<host>/mcp`); the client discovers the OAuth endpoints, registers itself and opens the consent page. Changing your password, or an admin disabling/revoking sessions, revokes every connector.'
+			},
+			{
+				id: 'oauth-discovery',
+				method: 'GET',
+				path: '/.well-known/oauth-protected-resource/mcp',
+				summary: 'OAuth discovery metadata',
+				description:
+					'RFC 9728 protected-resource metadata for /mcp. The authorization-server metadata (RFC 8414) is at `/.well-known/oauth-authorization-server`.',
+				auth: 'public'
+			},
+			{
+				id: 'oauth-register',
+				method: 'POST',
+				path: '/oauth/register',
+				summary: 'Dynamic client registration',
+				description:
+					'RFC 7591. Redirect URIs must be https, or http on localhost. Registering grants nothing until a signed-in user approves the client on /oauth/authorize; clients nobody approves are pruned after a day.',
+				auth: 'public'
+			},
+			{
+				id: 'oauth-authorize',
+				method: 'GET',
+				path: '/oauth/authorize',
+				summary: 'Consent page',
+				description:
+					'Authorization-code flow with PKCE (S256 required). Signed-out visitors go through /login first and come back here.',
+				auth: 'session'
+			},
+			{
+				id: 'oauth-token',
+				method: 'POST',
+				path: '/oauth/token',
+				summary: 'Token endpoint',
+				description:
+					'Grants `authorization_code` and `refresh_token`. Access tokens last 1 hour; refresh tokens 30 days and rotate on every use. Revoke with `POST /oauth/revoke` (RFC 7009).',
+				auth: 'public'
+			}
+		]
+	},
+	{
 		id: 'system',
 		title: 'System',
 		tagline: 'Health checks and the docs endpoint itself.',

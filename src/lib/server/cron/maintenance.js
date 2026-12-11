@@ -22,6 +22,7 @@ export async function runMaintenance(env, ctx) {
 		accountsReconciled: 0,
 		storageWrites: 0,
 		auditLogPurged: 0,
+		authRowsPurged: 0,
 		durationMs: 0
 	};
 
@@ -55,6 +56,19 @@ export async function runMaintenance(env, ctx) {
 			.bind(auditCutoff)
 			.run();
 		result.auditLogPurged = Number(auditDeleted.meta?.changes || 0);
+
+		// --- 4. Expired sessions / OAuth state ------------------------------
+		// Inline SQL (not an import from auth/session.js) — see AGENTS.md's
+		// plain-JS boundary: this module is loaded outside the Vite graph.
+		const now = Date.now();
+		const purged = await env.DB.batch([
+			env.DB.prepare('DELETE FROM sessions WHERE expires_at < ?').bind(now),
+			env.DB.prepare('DELETE FROM oauth_codes WHERE expires_at < ?').bind(now),
+			env.DB.prepare('DELETE FROM oauth_tokens WHERE expires_at < ?').bind(now),
+			// Registered by a client but never approved by anyone within a day.
+			env.DB.prepare('DELETE FROM oauth_clients WHERE last_used_at IS NULL AND created_at < ?').bind(now - 24 * 60 * 60 * 1000)
+		]);
+		result.authRowsPurged = purged.reduce((n, r) => n + Number(r.meta?.changes || 0), 0);
 	} catch (err) {
 		console.error('[cron] maintenance failed', err);
 	}

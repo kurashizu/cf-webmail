@@ -73,6 +73,7 @@ src/
 
 migrations/0001_init.sql
 migrations/0002_storage_quota.sql   # quota_bytes, quota_messages, storage_used_bytes
+migrations/0008_sessions_and_oauth.sql  # D1 sessions + OAuth tables for /mcp
 vite.config.ts                       # Injects email() + scheduled() handlers
 wrangler.jsonc                       # Bindings + cron "0 3 * * *"
 ```
@@ -145,6 +146,34 @@ needs an `id`, `method`, `path`, `summary`, `description`, `auth`
 (`'session' | 'admin' | 'public'`), and optionally `requestFields`,
 `responseExample`, and `notes`. Anything you don't write a description for
 should still get at least a one-line summary.
+
+## Sessions
+
+Login sessions live in D1 (`sessions` table, migration 0008), one row per
+device; the JWT in the `session` cookie carries the row's `sid`. Sessions
+slide: 30 days idle, JWT + cookie re-issued daily, `last_seen` bumped at most
+every 5 minutes off the response path. `hooks.server.ts` signs a request out
+only on a definitive answer (bad/expired JWT, missing/expired row); a D1
+error returns 503 instead of redirecting to /login, and KV hiccups never
+sign anyone out. Old KV `sessions:<accountId>` lists are migrated lazily on
+first use. `destroyAllSessions(db, accountId, kv)` also revokes OAuth tokens.
+
+## MCP endpoint
+
+`/mcp` is a stateless MCP server (streamable HTTP, JSON responses) with its
+own OAuth 2.1 authorization server — no extra bindings or secrets:
+
+- `src/lib/server/mcp/server.ts` — JSON-RPC dispatch + tools (read-only plus
+  `mark_read`).
+- `src/lib/server/oauth/` — D1-backed clients/codes/tokens (hashed),
+  discovery metadata, authorize-request validation.
+- Routes: `/.well-known/oauth-protected-resource[/mcp]`,
+  `/.well-known/oauth-authorization-server`, `/oauth/{register,authorize,token,revoke}`.
+- `/oauth/token` and `/oauth/revoke` receive cross-site form POSTs with no
+  Origin header; the Worker wrapper in `vite.config.ts` stamps a same-origin
+  Origin on those two paths only, so SvelteKit's CSRF guard lets them
+  through. Under `vite dev` that shim is absent — test the token endpoint
+  with `wrangler dev` on a build.
 
 ## Internationalization
 

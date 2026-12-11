@@ -159,6 +159,9 @@ export async function deleteAccountData(db, accountId) {
 		db.prepare('DELETE FROM attachments WHERE account_id = ?').bind(accountId),
 		db.prepare('DELETE FROM messages WHERE account_id = ?').bind(accountId),
 		db.prepare('DELETE FROM folders WHERE account_id = ?').bind(accountId),
+		db.prepare('DELETE FROM sessions WHERE account_id = ?').bind(accountId),
+		db.prepare('DELETE FROM oauth_tokens WHERE account_id = ?').bind(accountId),
+		db.prepare('DELETE FROM oauth_codes WHERE account_id = ?').bind(accountId),
 		db.prepare('UPDATE invite_codes SET consumed_by = NULL WHERE consumed_by = ?').bind(accountId),
 		db.prepare('DELETE FROM accounts WHERE id = ?').bind(accountId)
 	]);
