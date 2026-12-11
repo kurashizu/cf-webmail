@@ -515,7 +515,19 @@ const zhTW: Dict = {
 	'storage.banner.headingHigh': '信箱空間即將用盡',
 	'storage.banner.headingCritical': '信箱已滿',
 	'storage.banner.bodyHigh': '你已使用儲存配額的 {bytesPercent}%。建議刪除舊郵件或清空垃圾桶。',
-	'storage.banner.bodyCritical': '你已達儲存配額的 {bytesPercent}%。在清出空間前，新郵件將被退回。'
+	'storage.banner.bodyCritical': '你已達儲存配額的 {bytesPercent}%。在清出空間前，新郵件將被退回。',
+	'oauth.consentTitle': '允許存取你的信箱嗎？',
+	'oauth.consentSubtitle': '{client} 想連接你的 {brand} 帳戶。',
+	'oauth.signedInAs': '目前登入：{email}',
+	'oauth.redirectNote': '選擇後會返回 {host}。',
+	'oauth.permissionsLabel': '它將可以',
+	'oauth.scopeRead': '讀取資料夾、郵件列表、郵件內容和附件名稱',
+	'oauth.scopeModify': '將郵件標示為已讀或未讀',
+	'oauth.cannotSend': '它不能寄出、刪除或移動郵件。',
+	'oauth.warning': '只允許你自己設定的應用程式。變更密碼會撤銷所有已連接的應用程式。',
+	'oauth.allow': '允許',
+	'oauth.deny': '拒絕',
+	'oauth.unknownClient': '未知應用程式'
 };
 
 export default zhTW;

@@ -11,7 +11,7 @@ import {
 	ensureFolders,
 	uuid
 } from '$lib/server/db/queries';
-import { signSession, registerSession } from '$lib/server/auth/session';
+import { signSession, registerSession, setSessionCookie } from '$lib/server/auth/session';
 import { auditAsync } from '$lib/server/audit/log';
 import { verifyTurnstile } from '$lib/server/auth/turnstile';
 import { reviewRegistration } from '$lib/server/auth/abuse-review';
@@ -249,15 +249,9 @@ export const actions: Actions = {
 			{ accountId: id, email, role: 'user' },
 			platform.env.JWT_SECRET
 		);
-		await registerSession(platform.env.SESSIONS, id, sid, token, request.headers.get('user-agent'));
+		await registerSession(platform.env.DB, id, sid, request.headers.get('user-agent'));
 
-		cookies.set('session', token, {
-			path: '/',
-			httpOnly: true,
-			secure: url.protocol === 'https:',
-			sameSite: 'lax',
-			maxAge: 60 * 60 * 24
-		});
+		setSessionCookie(cookies, token, url);
 
 		throw redirect(303, '/inbox');
 	}

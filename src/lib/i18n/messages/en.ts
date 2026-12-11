@@ -540,7 +540,19 @@ const en = {
 	'storage.banner.bodyHigh':
 		'You are using {bytesPercent}% of your storage quota. Consider deleting old messages or emptying Trash.',
 	'storage.banner.bodyCritical':
-		'You are at {bytesPercent}% of your storage quota. New mail will be rejected until you free space.'
+		'You are at {bytesPercent}% of your storage quota. New mail will be rejected until you free space.',
+	'oauth.consentTitle': 'Allow access to your mailbox?',
+	'oauth.consentSubtitle': '{client} wants to connect to your {brand} account.',
+	'oauth.signedInAs': 'Signed in as {email}',
+	'oauth.redirectNote': 'After you choose, you will be sent back to {host}.',
+	'oauth.permissionsLabel': 'It will be able to',
+	'oauth.scopeRead': 'Read your folders, message list, message contents and attachment names',
+	'oauth.scopeModify': 'Mark messages as read or unread',
+	'oauth.cannotSend': 'It cannot send, delete or move mail.',
+	'oauth.warning': 'Only allow apps you set up yourself. Changing your password revokes every connected app.',
+	'oauth.allow': 'Allow',
+	'oauth.deny': 'Deny',
+	'oauth.unknownClient': 'Unknown app'
 } as const;
 
 export default en;

@@ -104,8 +104,29 @@ function injectEmailHandler(): Plugin {
 			  }
 			}
 
+			// OAuth clients POST form-encoded bodies to /oauth/token and
+			// /oauth/revoke from their own servers, with no Origin header, which
+			// SvelteKit's CSRF guard rejects before any hook runs. Those two
+			// endpoints authenticate with client credentials + PKCE and never
+			// read the session cookie, so stamping a same-origin Origin header on
+			// them (and only them) is safe. Every other route keeps the guard.
+			const __cfWebmailCsrfExempt = new Set(['/oauth/token', '/oauth/revoke']);
+			function __cfWebmailFetch(request, env, ctx) {
+			  if (request.method === 'POST') {
+			    try {
+			      const url = new URL(request.url);
+			      if (__cfWebmailCsrfExempt.has(url.pathname)) {
+			        const headers = new Headers(request.headers);
+			        headers.set('origin', url.origin);
+			        request = new Request(request, { headers });
+			      }
+			    } catch (_) {}
+			  }
+			  return __skDefault.fetch(request, env, ctx);
+			}
+
 			const __cfWebmailDefault = {
-			  fetch: __skDefault.fetch,
+			  fetch: __cfWebmailFetch,
 			  email: __cfWebmailEmail,
 			  scheduled: __cfWebmailScheduled
 			};

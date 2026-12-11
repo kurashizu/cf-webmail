@@ -53,7 +53,7 @@ async function serializeAccounts(env: App.Platform['env']) {
 			// read as 0 here rather than showing yesterday's number.
 			daily_send_used: Number(account.daily_send_day) === today ? Number(account.daily_send_count || 0) : 0,
 			disabled: (await env.SESSIONS.get(`disabled:${account.id}`)) === '1',
-			has_session: await hasActiveSessions(env.SESSIONS, account.id)
+			has_session: await hasActiveSessions(env.DB, account.id)
 		}))
 	);
 }
@@ -88,7 +88,7 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
 			if (isSelf) throw error(400, 'You cannot disable your own account.');
 			if (account.role === 'admin' && await adminCount(env.DB) <= 1) throw error(409, 'The last administrator cannot be disabled.');
 			await env.SESSIONS.put(`disabled:${body.id}`, '1');
-			await destroyAllSessions(env.SESSIONS, body.id);
+			await destroyAllSessions(env.DB, body.id, env.SESSIONS);
 			break;
 		case 'enable':
 			await env.SESSIONS.delete(`disabled:${body.id}`);
@@ -105,7 +105,7 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
 			break;
 		case 'revoke_sessions':
 			if (isSelf) throw error(400, 'Use Sign out to end your current session.');
-			await destroyAllSessions(env.SESSIONS, body.id);
+			await destroyAllSessions(env.DB, body.id, env.SESSIONS);
 			break;
 		case 'update': {
 			const displayName = String(body.display_name || '').trim();
@@ -117,7 +117,7 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
 				throw error(409, 'The last administrator cannot be demoted.');
 			}
 			await updateAccountByAdmin(env.DB, body.id, displayName, role);
-			if (account.role !== role) await destroyAllSessions(env.SESSIONS, body.id);
+			if (account.role !== role) await destroyAllSessions(env.DB, body.id, env.SESSIONS);
 			auditDetail = { displayName, previousRole: account.role, role };
 			break;
 		}
@@ -129,7 +129,7 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
 					const salt = newSalt();
 					const hash = await hashPassword(password, salt, PASSWORD_ITERATIONS);
 					await updateAccountPassword(env.DB, body.id, hash, salt, PASSWORD_ITERATIONS);
-					await destroyAllSessions(env.SESSIONS, body.id);
+					await destroyAllSessions(env.DB, body.id, env.SESSIONS);
 					break;
 				}
 				case 'set_quota': {
@@ -208,7 +208,7 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
 					}
 				}
 				await deleteAccountData(env.DB, body.id);
-				await destroyAllSessions(env.SESSIONS, body.id);
+				await destroyAllSessions(env.DB, body.id, env.SESSIONS);
 				await env.SESSIONS.delete(`disabled:${body.id}`);
 				auditDetail = { registrationNote: account.registration_note || null };
 				auditAsync(platform!.context, env.DB, {
@@ -252,7 +252,7 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
 				daily_send_quota: Number(updated.daily_send_quota ?? 0),
 				daily_send_used: Number(updated.daily_send_day) === today ? Number(updated.daily_send_count || 0) : 0,
 				disabled: (await env.SESSIONS.get(`disabled:${body.id}`)) === '1',
-				has_session: await hasActiveSessions(env.SESSIONS, body.id)
+				has_session: await hasActiveSessions(env.DB, body.id)
 			} : null
 		});
 	};
@@ -276,7 +276,7 @@ export const DELETE: RequestHandler = async ({ locals, platform, request }) => {
 		}
 	}
 	await deleteAccountData(env.DB, body.id);
-	await destroyAllSessions(env.SESSIONS, body.id);
+	await destroyAllSessions(env.DB, body.id, env.SESSIONS);
 	await env.SESSIONS.delete(`disabled:${body.id}`);
 
 	auditAsync(platform!.context, env.DB, {

@@ -1,5 +1,13 @@
 import type { Handle } from '@sveltejs/kit';
-import { verifySession, isSessionValid } from '$lib/server/auth/session';
+import {
+	verifySession,
+	loadSession,
+	needsTouch,
+	touchSession,
+	shouldRenew,
+	signSession,
+	setSessionCookie
+} from '$lib/server/auth/session';
 import {
 	DEFAULT_LOCALE,
 	COOKIE_NAME,
@@ -7,7 +15,21 @@ import {
 	negotiateLocale
 } from '$lib/i18n/locale';
 
-const PUBLIC_PATHS = ['/', '/login', '/register', '/terms', '/api/health'];
+const PUBLIC_PATHS = [
+	'/',
+	'/login',
+	'/register',
+	'/terms',
+	'/api/health',
+	// MCP + OAuth endpoints authenticate with bearer tokens / client
+	// credentials, never the session cookie. /oauth/authorize is NOT public:
+	// it needs the signed-in user to approve the grant.
+	'/mcp',
+	'/.well-known',
+	'/oauth/register',
+	'/oauth/token',
+	'/oauth/revoke'
+];
 
 export const handle: Handle = async ({ event, resolve }) => {
 	event.locals.user = null;
@@ -20,23 +42,17 @@ export const handle: Handle = async ({ event, resolve }) => {
 		(cookieLocale && isLocale(cookieLocale) && cookieLocale) || negotiated || DEFAULT_LOCALE;
 
 	const token = event.cookies.get('session');
-	if (token && event.platform?.env) {
-		try {
-			const payload = await verifySession(token, event.platform.env.JWT_SECRET);
-			const valid = payload.sid
-				? await isSessionValid(event.platform.env.SESSIONS, payload.accountId, payload.sid, token)
-				: false;
-			const disabled = await event.platform.env.SESSIONS.get(`disabled:${payload.accountId}`);
-			if (valid && payload.sid && disabled !== '1') {
-				event.locals.user = {
-					email: payload.email,
-					accountId: payload.accountId,
-					role: payload.role === 'admin' ? 'admin' : 'user',
-					sid: payload.sid
-				};
-			}
-		} catch {
-			// Token invalid or expired — ignore.
+	const env = event.platform?.env;
+	if (token && env) {
+		const authResult = await authenticate(event, env, token);
+		if (authResult === 'unavailable') {
+			// The session store couldn't be read. Don't treat that as "signed
+			// out" — redirecting to /login here is what used to log people out
+			// at random. Fail this one request and let the next one retry.
+			return new Response('Service temporarily unavailable, please retry.', {
+				status: 503,
+				headers: { 'retry-after': '2', 'cache-control': 'no-store' }
+			});
 		}
 	}
 
@@ -46,7 +62,9 @@ export const handle: Handle = async ({ event, resolve }) => {
 	if (!event.locals.user && !isPublic) {
 		return new Response(null, {
 			status: 303,
-			headers: { location: `/login?next=${encodeURIComponent(path)}` }
+			// Keep the query string so flows like /oauth/authorize?client_id=…
+			// resume exactly where they were after signing in.
+			headers: { location: `/login?next=${encodeURIComponent(path + event.url.search)}` }
 		});
 	}
 
@@ -64,3 +82,77 @@ export const handle: Handle = async ({ event, resolve }) => {
 		transformPageChunk: ({ html }) => html.replace('<html lang="en"', `<html lang="${event.locals.locale}"`)
 	});
 };
+
+type SessionEnv = NonNullable<App.Platform['env']>;
+
+/**
+ * Resolve the session cookie into event.locals.user.
+ *
+ * Only a definitive answer signs the user out: a bad/expired JWT, or a
+ * session row that was revoked or expired. A D1 error returns
+ * 'unavailable' instead, and a failed lastSeen bump or KV read never
+ * affects the request.
+ */
+async function authenticate(
+	event: Parameters<Handle>[0]['event'],
+	env: SessionEnv,
+	token: string
+): Promise<'ok' | 'signed-out' | 'unavailable'> {
+	let payload: Awaited<ReturnType<typeof verifySession>>;
+	try {
+		payload = await verifySession(token, env.JWT_SECRET);
+	} catch {
+		return 'signed-out'; // bad signature or expired
+	}
+	if (!payload.sid) return 'signed-out';
+
+	let session: Awaited<ReturnType<typeof loadSession>>;
+	try {
+		session = await loadSession(env.DB, payload.accountId, payload.sid, {
+			kv: env.SESSIONS,
+			token,
+			userAgent: event.request.headers.get('user-agent')
+		});
+	} catch (err) {
+		console.error('[auth] session lookup failed', err);
+		return 'unavailable';
+	}
+	if (!session) return 'signed-out';
+
+	let disabled: string | null = null;
+	try {
+		disabled = await env.SESSIONS.get(`disabled:${payload.accountId}`);
+	} catch (err) {
+		// Disabling an account also deletes its session rows, so the row
+		// check above already covers it; a KV hiccup must not sign anyone out.
+		console.warn('[auth] disabled-flag read failed', err);
+	}
+	if (disabled === '1') return 'signed-out';
+
+	event.locals.user = {
+		email: payload.email,
+		accountId: payload.accountId,
+		role: payload.role === 'admin' ? 'admin' : 'user',
+		sid: payload.sid
+	};
+
+	if (needsTouch(session)) {
+		const touch = touchSession(env.DB, payload.sid).catch((err) =>
+			console.warn('[auth] lastSeen update failed', err)
+		);
+		if (event.platform?.context) event.platform.context.waitUntil(touch);
+	}
+
+	if (shouldRenew(payload.iat)) {
+		try {
+			const renewed = await signSession(
+				{ accountId: payload.accountId, email: payload.email, role: payload.role, sid: payload.sid },
+				env.JWT_SECRET
+			);
+			setSessionCookie(event.cookies, renewed.token, event.url);
+		} catch (err) {
+			console.warn('[auth] session renewal failed', err);
+		}
+	}
+	return 'ok';
+}

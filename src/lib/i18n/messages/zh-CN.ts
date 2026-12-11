@@ -519,7 +519,19 @@ const zhCN: Dict = {
 	'storage.banner.headingHigh': '邮箱空间即将用尽',
 	'storage.banner.headingCritical': '邮箱已满',
 	'storage.banner.bodyHigh': '你已使用存储配额的 {bytesPercent}%。建议删除旧邮件或清空已删除。',
-	'storage.banner.bodyCritical': '你已达存储配额的 {bytesPercent}%。在腾出空间前，新邮件将被拒收。'
+	'storage.banner.bodyCritical': '你已达存储配额的 {bytesPercent}%。在腾出空间前，新邮件将被拒收。',
+	'oauth.consentTitle': '允许访问你的邮箱吗？',
+	'oauth.consentSubtitle': '{client} 想连接你的 {brand} 账户。',
+	'oauth.signedInAs': '当前登录：{email}',
+	'oauth.redirectNote': '选择后会返回 {host}。',
+	'oauth.permissionsLabel': '它将可以',
+	'oauth.scopeRead': '读取文件夹、邮件列表、邮件内容和附件名称',
+	'oauth.scopeModify': '把邮件标记为已读或未读',
+	'oauth.cannotSend': '它不能发送、删除或移动邮件。',
+	'oauth.warning': '只允许你自己设置的应用。修改密码会撤销所有已连接的应用。',
+	'oauth.allow': '允许',
+	'oauth.deny': '拒绝',
+	'oauth.unknownClient': '未知应用'
 };
 
 export default zhCN;

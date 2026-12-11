@@ -70,6 +70,7 @@ export const AUDIT_EVENTS = /** @type {const} */ ([
 	'send_outbound',
 	'password_change',
 	'profile_update',
+	'oauth.grant',
 	'admin.disable',
 	'admin.enable',
 	'admin.revoke_sessions',

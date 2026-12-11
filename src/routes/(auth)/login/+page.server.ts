@@ -2,7 +2,7 @@ import type { PageServerLoad, Actions } from './$types';
 import { fail, redirect } from '@sveltejs/kit';
 import { hashPassword, constantTimeEqual, newSalt } from '$lib/server/crypto/kdf';
 import { findAccountByEmail, findAccountById } from '$lib/server/db/queries';
-import { signSession, registerSession } from '$lib/server/auth/session';
+import { signSession, registerSession, setSessionCookie } from '$lib/server/auth/session';
 import { auditAsync } from '$lib/server/audit/log';
 
 export const load: PageServerLoad = async ({ url }) => {
@@ -75,21 +75,9 @@ export const actions: Actions = {
 			{ accountId: String(account.id), email: String(account.email), role: account.role === 'admin' ? 'admin' : 'user' },
 			platform.env.JWT_SECRET
 		);
-		await registerSession(
-			platform.env.SESSIONS,
-			String(account.id),
-			sid,
-			token,
-			request.headers.get('user-agent')
-		);
+		await registerSession(platform.env.DB, String(account.id), sid, request.headers.get('user-agent'));
 
-		cookies.set('session', token, {
-			path: '/',
-			httpOnly: true,
-			secure: url.protocol === 'https:',
-			sameSite: 'lax',
-			maxAge: 60 * 60 * 24
-		});
+		setSessionCookie(cookies, token, url);
 
 		const verified = await findAccountById(platform.env.DB, String(account.id));
 		if (!verified) {
@@ -103,9 +91,15 @@ export const actions: Actions = {
 			ip
 		});
 
-		throw redirect(303, next.startsWith('/') ? next : '/inbox');
+		throw redirect(303, isSafeNext(next) ? next : '/inbox');
 	}
 };
+
+/** Only same-site paths — `//host` and `/\\host` are protocol-relative URLs
+ * that browsers send off-site. */
+function isSafeNext(next: string): boolean {
+	return next.startsWith('/') && !next.startsWith('//') && !next.startsWith('/\\');
+}
 
 /** getClientAddress() throws when no client address is resolvable (rare, but
  * documented) — never let IP capture break the auth flow it's logging. */
