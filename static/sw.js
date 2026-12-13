@@ -8,7 +8,7 @@
 //   - Pre-cache the manifest, brand-mark, and icon assets on install so the
 //     PWA install flow works offline too.
 
-const VERSION = 'v2';
+const VERSION = 'v3';
 const STATIC_CACHE = `krsz-static-${VERSION}`;
 const SHELL_CACHE = `krsz-shell-${VERSION}`;
 
@@ -19,6 +19,7 @@ const PRECACHE_URLS = [
 	'/icon.png',
 	'/icon-192.png',
 	'/icon-512.png',
+	'/icon-maskable-512.png',
 	'/apple-touch-icon.png',
 	'/brand-mark.svg'
 ];

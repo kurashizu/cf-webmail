@@ -1,9 +1,9 @@
-<svg viewBox="0 0 64 64" xmlns="http://www.w3.org/2000/svg" role="img" aria-label="KRSZ Mail brand mark">
-  <!-- Line-art envelope, hairline teal stroke, transparent bg -->
-  <g fill="none" stroke="#7eb3a0" stroke-width="3.5" stroke-linecap="round" stroke-linejoin="round">
-    <!-- envelope body (rounded rectangle, classic mail aspect) -->
-    <rect x="10" y="16" width="44" height="32" rx="2"/>
-    <!-- V flap -->
-    <path d="M12 18 L32 34 L52 18"/>
-  </g>
+<svg xmlns="http://www.w3.org/2000/svg" width="64" height="64" viewBox="0 0 64 64" role="img" aria-label="KRSZ Mail">
+	<title>KRSZ Mail</title>
+	<rect width="64" height="64" rx="14" fill="#0d1116"/>
+	<g fill="none" stroke-linecap="round" stroke-linejoin="round" stroke-width="5.5">
+		<path d="M19.5 42.5H18a9 9 0 0 1-9-9V19.5a9 9 0 0 1 9-9h28a9 9 0 0 1 9 9v14a9 9 0 0 1-9 9h-1.5" stroke="#e4e9e7"/>
+		<path d="M17.5 19L29.9 27.8Q32 29.3 34.1 27.8L46.5 19" stroke="#a8a8a8"/>
+		<path d="M27 38V53M27 45.5L37.5 38M27 45.5L37.5 53" stroke="#e4e9e7"/>
+	</g>
 </svg>
