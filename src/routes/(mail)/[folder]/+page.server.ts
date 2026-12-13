@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { error, redirect } from '@sveltejs/kit';
-import { listMessages, countMessagesInFolder } from '$lib/server/db/queries';
+import { listMessages, countMessagesInFolder, encodeCursor } from '$lib/server/db/queries';
 
 const SLUG_MAP: Record<string, string> = {
 	inbox: 'INBOX',
@@ -20,16 +20,22 @@ export const load: PageServerLoad = async ({ params, locals, platform, url }) =>
 	const total = await countMessagesInFolder(platform!.env.DB, locals.user.accountId, folder);
 	const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
+	// Prev/Next carry a keyset cursor so each page reads only pageSize rows;
+	// a bare ?page=N (numbered link) falls back to an index-only OFFSET.
 	const messages = await listMessages(platform!.env.DB, locals.user.accountId, folder, {
 		limit: pageSize,
-		offset: (page - 1) * pageSize
+		offset: (page - 1) * pageSize,
+		before: page > 1 ? url.searchParams.get('before') : null,
+		after: page > 1 ? url.searchParams.get('after') : null
 	});
+	const nextCursor = encodeCursor(messages[messages.length - 1]);
+	const prevCursor = encodeCursor(messages[0]);
 
 	return {
 		folder,
 		folderSlug: params.folder.toLowerCase(),
 		messages: messages.map(serialise),
-		pagination: { page, pageSize, total, totalPages }
+		pagination: { page, pageSize, total, totalPages, nextCursor, prevCursor }
 	};
 };
 

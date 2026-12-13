@@ -114,6 +114,10 @@ export async function updateAccountPassword(db, accountId, passwordHash, passwor
 }
 
 export async function listAccounts(db) {
+	// Per-account figures come from folder_stats (kept exact by triggers, see
+	// migrations/0009_query_cost.sql) instead of a JOIN over every message.
+	// last_message_at reads the newest row of each folder through
+	// idx_messages_folder_page: one index probe per folder.
 	const result = await db
 		.prepare(
 			`SELECT a.id, a.local_part, a.email, a.display_name, a.role,
@@ -122,17 +126,24 @@ export async function listAccounts(db) {
 			        a.registration_status, a.registration_via, a.registration_note,
 			        a.registration_ip, a.registration_meta,
 			        a.daily_send_quota, a.daily_send_count, a.daily_send_day,
-			        COUNT(DISTINCT m.id) AS message_count,
-			        COALESCE(SUM(CASE WHEN m.folder = 'INBOX' AND m.flags NOT LIKE '%\\Seen%' THEN 1 ELSE 0 END), 0) AS unread_count,
-			        MAX(m.received_at) AS last_message_at,
-			        COUNT(DISTINCT CASE WHEN m.has_attachments = 1 THEN m.id END) AS messages_with_attachments
+			        COALESCE((SELECT SUM(s.total) FROM folder_stats s WHERE s.account_id = a.id), 0) AS message_count,
+			        COALESCE((SELECT s.unseen FROM folder_stats s WHERE s.account_id = a.id AND s.folder = 'INBOX'), 0) AS unread_count,
+			        (SELECT MAX((SELECT m.received_at FROM messages m
+			                      WHERE m.account_id = s.account_id AND m.folder = s.folder
+			                      ORDER BY m.received_at DESC, m.id DESC LIMIT 1))
+			           FROM folder_stats s WHERE s.account_id = a.id AND s.total > 0) AS last_message_at,
+			        COALESCE((SELECT SUM(s.with_attachments) FROM folder_stats s WHERE s.account_id = a.id), 0) AS messages_with_attachments
 			   FROM accounts a
-			   LEFT JOIN messages m ON m.account_id = a.id
-			  GROUP BY a.id
 			  ORDER BY a.created_at ASC`
 		)
 		.all();
 	return result.results || [];
+}
+
+/** Just the ids, for jobs that loop over every account (cron). */
+export async function listAccountIds(db) {
+	const result = await db.prepare('SELECT id FROM accounts ORDER BY created_at ASC').all();
+	return (result.results || []).map((row) => row.id);
 }
 
 export async function updateAccountByAdmin(db, accountId, displayName, role) {
@@ -159,6 +170,8 @@ export async function deleteAccountData(db, accountId) {
 		db.prepare('DELETE FROM attachments WHERE account_id = ?').bind(accountId),
 		db.prepare('DELETE FROM messages WHERE account_id = ?').bind(accountId),
 		db.prepare('DELETE FROM folders WHERE account_id = ?').bind(accountId),
+		db.prepare('DELETE FROM folder_stats WHERE account_id = ?').bind(accountId),
+		db.prepare('DELETE FROM attachment_stats WHERE account_id = ?').bind(accountId),
 		db.prepare('DELETE FROM sessions WHERE account_id = ?').bind(accountId),
 		db.prepare('DELETE FROM oauth_tokens WHERE account_id = ?').bind(accountId),
 		db.prepare('DELETE FROM oauth_codes WHERE account_id = ?').bind(accountId),
@@ -189,29 +202,24 @@ export async function ensureFolders(db, accountId) {
 
 /**
  * Get all folders for an account, in a stable order.
+ * Counts come from folder_stats (one row per folder), so this reads a handful
+ * of rows however big the mailbox is. Starred is a view over every non-Trash
+ * folder: its total is the sum of their flagged counts.
  */
 export async function listFolders(db, accountId) {
 	const result = await db
 		.prepare(
 			`SELECT f.name,
-			        CASE
-			          WHEN f.name = 'Starred' THEN 0
-			          ELSE (SELECT COUNT(*) FROM messages m
-			                WHERE m.account_id = f.account_id
-			                  AND m.folder = f.name
-			                  AND m.flags NOT LIKE '%\\Seen%')
-			        END AS unread_count,
+			        CASE WHEN f.name = 'Starred' THEN 0 ELSE COALESCE(s.unseen, 0) END AS unread_count,
 			        f.total_count,
 			        f.last_message_at,
 			        CASE
-			          WHEN f.name = 'Starred' THEN (SELECT COUNT(*) FROM messages m
-			                WHERE m.account_id = f.account_id
-			                  AND m.folder != 'Trash'
-			                  AND m.flags LIKE '%\\Flagged%')
-			          ELSE (SELECT COUNT(*) FROM messages m
-			                WHERE m.account_id = f.account_id AND m.folder = f.name)
+			          WHEN f.name = 'Starred' THEN (SELECT COALESCE(SUM(x.flagged), 0) FROM folder_stats x
+			                WHERE x.account_id = f.account_id AND x.folder != 'Trash')
+			          ELSE COALESCE(s.total, 0)
 			        END AS computed_total
 			   FROM folders f
+			   LEFT JOIN folder_stats s ON s.account_id = f.account_id AND s.folder = f.name
 			  WHERE f.account_id = ?
 			  ORDER BY CASE f.name
 			            WHEN 'INBOX' THEN 0
@@ -244,97 +252,191 @@ export async function bumpFolderOnReceive(db, accountId, folder, ts) {
 
 // --- messages -------------------------------------------------------------
 
+// SQL fragments shared by the list and count paths. Starred must repeat the
+// partial index's WHERE expression verbatim (idx_messages_flagged_page) or the
+// planner falls back to scanning the account.
+const FLAGGED_SQL = `instr(flags, '\\Flagged') > 0`;
+
 /**
- * List messages in a folder, newest first. Pagination via `offset` (0-based).
+ * Encode / decode a keyset cursor: "<received_at>_<id>".
+ */
+export function encodeCursor(row) {
+	return row ? `${row.received_at}_${row.id}` : '';
+}
+
+export function decodeCursor(value) {
+	if (!value || typeof value !== 'string') return null;
+	const sep = value.indexOf('_');
+	if (sep <= 0) return null;
+	const receivedAt = Number(value.slice(0, sep));
+	const id = value.slice(sep + 1);
+	if (!Number.isFinite(receivedAt) || !id || id.length > 64) return null;
+	return { receivedAt, id };
+}
+
+/**
+ * List messages in a folder, newest first (received_at DESC, id DESC).
+ *
+ * Paging, cheapest first:
+ *   - opts.before: cursor of the last row on the previous page → next page.
+ *   - opts.after:  cursor of the first row on the current page → previous page.
+ *   - opts.offset: jump to an arbitrary page. Skipped rows are walked in the
+ *     index only (rowid subquery), never fetched from the table.
+ * Cursors keep the rows read equal to the page size however deep you page.
  */
 export async function listMessages(db, accountId, folder, opts = {}) {
-	const limit = opts.limit ?? 50;
-	const before = opts.before; // received_at cursor
-	const offset = opts.offset ?? 0;
+	const limit = Math.max(1, Math.min(Number(opts.limit) || 50, 500));
+	const offset = Math.max(0, Number(opts.offset) || 0);
+	const before = typeof opts.before === 'string' ? decodeCursor(opts.before) : opts.before || null;
+	const after = typeof opts.after === 'string' ? decodeCursor(opts.after) : opts.after || null;
 
-	let query;
-	let bind;
 	const starred = folder === 'Starred';
-	const folderFilter = starred
-		? `folder != 'Trash' AND flags LIKE '%\\Flagged%'`
-		: 'folder = ?';
+	const where = starred
+		? [`account_id = ?`, FLAGGED_SQL, `folder != 'Trash'`]
+		: [`account_id = ?`, `folder = ?`];
+	const bind = starred ? [accountId] : [accountId, folder];
+
 	if (before) {
-		query = `SELECT * FROM messages
-		          WHERE account_id = ? AND ${folderFilter} AND received_at < ?
-		          ORDER BY received_at DESC, id DESC
-		          LIMIT ? OFFSET ?`;
-		bind = starred ? [accountId, before, limit, offset] : [accountId, folder, before, limit, offset];
-	} else {
-		query = `SELECT * FROM messages
-		          WHERE account_id = ? AND ${folderFilter}
-		          ORDER BY received_at DESC, id DESC
-		          LIMIT ? OFFSET ?`;
-		bind = starred ? [accountId, limit, offset] : [accountId, folder, limit, offset];
+		where.push('(received_at, id) < (?, ?)');
+		bind.push(before.receivedAt, before.id);
+	} else if (after) {
+		where.push('(received_at, id) > (?, ?)');
+		bind.push(after.receivedAt, after.id);
 	}
-	const result = await db.prepare(query).bind(...bind).all();
-	return result.results || [];
-}
 
-/**
- * Count messages in a folder using the exact same view filter as listMessages,
- * so pagination totals match what get listed.
- */
-export async function countMessagesInFolder(db, accountId, folder) {
-	const starred = folder === 'Starred';
-	const folderFilter = starred
-		? `folder != 'Trash' AND flags LIKE '%\\Flagged%'`
-		: 'folder = ?';
-	const sql = `SELECT COUNT(*) AS c FROM messages WHERE account_id = ? AND ${folderFilter}`;
-	const row = starred
-		? await db.prepare(sql).bind(accountId).first()
-		: await db.prepare(sql).bind(accountId, folder).first();
-	return Number(row?.c || 0);
-}
+	if (after) {
+		const result = await db
+			.prepare(
+				`SELECT * FROM messages WHERE ${where.join(' AND ')}
+				  ORDER BY received_at ASC, id ASC LIMIT ?`
+			)
+			.bind(...bind, limit)
+			.all();
+		return (result.results || []).reverse();
+	}
 
-export async function searchMessages(db, accountId, term, filters = {}, limit = 100) {
-	const conditions = ['account_id = ?'];
-	const values = [accountId];
-
-	if (!filters.includeTrash) conditions.push(`folder != 'Trash'`);
-	if (term) {
-		const escaped = String(term).replace(/[\\%_]/g, (character) => `\\${character}`);
-		const pattern = `%${escaped}%`;
-		conditions.push(`(
-			subject LIKE ? ESCAPE '\\' COLLATE NOCASE
-			OR from_addr LIKE ? ESCAPE '\\' COLLATE NOCASE
-			OR from_name LIKE ? ESCAPE '\\' COLLATE NOCASE
-			OR to_addrs LIKE ? ESCAPE '\\' COLLATE NOCASE
-			OR cc_addrs LIKE ? ESCAPE '\\' COLLATE NOCASE
-			OR preview LIKE ? ESCAPE '\\' COLLATE NOCASE
-		)`);
-		values.push(pattern, pattern, pattern, pattern, pattern, pattern);
-	}
-	if (filters.folder) {
-		conditions.push('folder = ?');
-		values.push(filters.folder);
-	}
-	if (filters.status === 'read') conditions.push(`flags LIKE '%\\Seen%'`);
-	if (filters.status === 'unread') conditions.push(`flags NOT LIKE '%\\Seen%'`);
-	if (filters.starred) conditions.push(`flags LIKE '%\\Flagged%'`);
-	if (filters.hasAttachments) conditions.push('has_attachments = 1');
-	if (filters.fromDate) {
-		conditions.push('received_at >= ?');
-		values.push(filters.fromDate);
-	}
-	if (filters.toDate) {
-		conditions.push('received_at <= ?');
-		values.push(filters.toDate);
+	if (before || offset === 0) {
+		const result = await db
+			.prepare(
+				`SELECT * FROM messages WHERE ${where.join(' AND ')}
+				  ORDER BY received_at DESC, id DESC LIMIT ?`
+			)
+			.bind(...bind, limit)
+			.all();
+		return result.results || [];
 	}
 
 	const result = await db
 		.prepare(
 			`SELECT * FROM messages
-			  WHERE ${conditions.join(' AND ')}
-			  ORDER BY received_at DESC
-			  LIMIT ?`
+			  WHERE rowid IN (
+			    SELECT rowid FROM messages WHERE ${where.join(' AND ')}
+			     ORDER BY received_at DESC, id DESC LIMIT ? OFFSET ?
+			  )
+			  ORDER BY received_at DESC, id DESC`
 		)
-		.bind(...values, limit)
+		.bind(...bind, limit, offset)
 		.all();
+	return result.results || [];
+}
+
+/**
+ * Count messages in a folder using the exact same view filter as listMessages,
+ * so pagination totals match what get listed. Read from folder_stats.
+ */
+export async function countMessagesInFolder(db, accountId, folder) {
+	const row =
+		folder === 'Starred'
+			? await db
+					.prepare(
+						`SELECT COALESCE(SUM(flagged), 0) AS c FROM folder_stats
+						  WHERE account_id = ? AND folder != 'Trash'`
+					)
+					.bind(accountId)
+					.first()
+			: await db
+					.prepare('SELECT total AS c FROM folder_stats WHERE account_id = ? AND folder = ?')
+					.bind(accountId, folder)
+					.first();
+	return Math.max(0, Number(row?.c || 0));
+}
+
+/**
+ * Message count across all folders, from folder_stats.
+ */
+export async function countAccountMessages(db, accountId) {
+	const row = await db
+		.prepare('SELECT COALESCE(SUM(total), 0) AS c FROM folder_stats WHERE account_id = ?')
+		.bind(accountId)
+		.first();
+	return Math.max(0, Number(row?.c || 0));
+}
+
+// Search terms shorter than this can't use the trigram index (FTS5 trigram
+// needs 3+ characters); they fall back to a LIKE scan of the account.
+const FTS_MIN_CHARS = 3;
+
+export async function searchMessages(db, accountId, term, filters = {}, limit = 100) {
+	const conditions = ['m.account_id = ?'];
+	const values = [accountId];
+	let from = 'messages m';
+
+	if (!filters.includeTrash) conditions.push(`m.folder != 'Trash'`);
+	const text = term ? String(term) : '';
+	const useFts = !!text && [...text].length >= FTS_MIN_CHARS;
+	if (useFts) {
+		// Trigram phrase = case-insensitive substring match, like the LIKE below,
+		// but answered from the index instead of reading every message.
+		from = 'messages_fts f JOIN messages m ON m.id = f.msg_id';
+		conditions.unshift('messages_fts MATCH ?');
+		values.unshift(`"${text.replace(/"/g, '""')}"`);
+	} else if (text) {
+		const escaped = text.replace(/[\\%_]/g, (character) => `\\${character}`);
+		const pattern = `%${escaped}%`;
+		conditions.push(`(
+			m.subject LIKE ? ESCAPE '\\' COLLATE NOCASE
+			OR m.from_addr LIKE ? ESCAPE '\\' COLLATE NOCASE
+			OR m.from_name LIKE ? ESCAPE '\\' COLLATE NOCASE
+			OR m.to_addrs LIKE ? ESCAPE '\\' COLLATE NOCASE
+			OR m.cc_addrs LIKE ? ESCAPE '\\' COLLATE NOCASE
+			OR m.preview LIKE ? ESCAPE '\\' COLLATE NOCASE
+		)`);
+		values.push(pattern, pattern, pattern, pattern, pattern, pattern);
+	}
+	if (filters.folder) {
+		conditions.push('m.folder = ?');
+		values.push(filters.folder);
+	}
+	if (filters.status === 'read') conditions.push(`instr(m.flags, '\\Seen') > 0`);
+	if (filters.status === 'unread') conditions.push(`instr(m.flags, '\\Seen') = 0`);
+	if (filters.starred) conditions.push(`instr(m.flags, '\\Flagged') > 0`);
+	if (filters.hasAttachments) conditions.push('m.has_attachments = 1');
+	if (filters.fromDate) {
+		conditions.push('m.received_at >= ?');
+		values.push(filters.fromDate);
+	}
+	if (filters.toDate) {
+		conditions.push('m.received_at <= ?');
+		values.push(filters.toDate);
+	}
+
+	// With FTS, walk matches newest-stored first (FTS rowid follows insert
+	// order) and stop at `limit`, instead of joining every match just to sort
+	// by date. For a common word that is ~5x fewer rows read; the page is
+	// then sorted by date as before. Only differs from a strict date sort
+	// when a message's date is far older than when it was stored.
+	const sql = useFts
+		? `SELECT * FROM (
+		     SELECT m.* FROM ${from}
+		      WHERE ${conditions.join(' AND ')}
+		      ORDER BY f.rowid DESC
+		      LIMIT ?
+		   ) ORDER BY received_at DESC, id DESC`
+		: `SELECT m.* FROM ${from}
+		    WHERE ${conditions.join(' AND ')}
+		    ORDER BY m.received_at DESC, m.id DESC
+		    LIMIT ?`;
+	const result = await db.prepare(sql).bind(...values, limit).all();
 	return result.results || [];
 }
 
@@ -527,7 +629,7 @@ export async function markAllRead(db, accountId, folder) {
 			`UPDATE messages
 			    SET flags = ?
 			  WHERE account_id = ? AND folder = ?
-			    AND flags NOT LIKE '%\\Seen%'`
+			    AND instr(flags, '\\Seen') = 0`
 		)
 		.bind(newFlags, accountId, folder)
 		.run();
@@ -600,15 +702,18 @@ export async function deleteTrashOlderThan(db, cutoff) {
 	}
 
 	const ids = rows.map((row) => row.id);
-	const placeholders = ids.map(() => '?').join(',');
-	await db.batch([
-		db.prepare(
-			`DELETE FROM attachments WHERE message_id IN (${placeholders})`
-		).bind(...ids),
-		db.prepare(
-			`DELETE FROM messages WHERE id IN (${placeholders})`
-		).bind(...ids)
-	]);
+	// D1 caps a statement at 100 bound parameters, so delete in chunks.
+	const CHUNK = 90;
+	const statements = [];
+	for (let i = 0; i < ids.length; i += CHUNK) {
+		const chunk = ids.slice(i, i + CHUNK);
+		const placeholders = chunk.map(() => '?').join(',');
+		statements.push(
+			db.prepare(`DELETE FROM attachments WHERE message_id IN (${placeholders})`).bind(...chunk),
+			db.prepare(`DELETE FROM messages WHERE id IN (${placeholders})`).bind(...chunk)
+		);
+	}
+	await db.batch(statements);
 
 	for (const [accountId] of byAccount) {
 		await db
@@ -623,6 +728,35 @@ export async function deleteTrashOlderThan(db, cutoff) {
 		// Counter cache will be reconciled by the caller.
 	}
 	return ids.length;
+}
+
+/**
+ * Rebuild folder_stats / attachment_stats from the raw rows. The triggers in
+ * migrations/0009_query_cost.sql keep them exact; the nightly cron runs this
+ * as a safety net (one full read of messages + attachments per day). Runs as
+ * one batch, so readers never see a half-built table.
+ */
+export async function rebuildStats(db) {
+	await db.batch([
+		db.prepare('DELETE FROM folder_stats'),
+		db.prepare(
+			`INSERT INTO folder_stats (account_id, folder, total, unseen, flagged, with_attachments, size_bytes)
+			 SELECT account_id, folder, COUNT(*),
+			        SUM(instr(flags, '\\Seen') = 0),
+			        SUM(instr(flags, '\\Flagged') > 0),
+			        SUM(has_attachments != 0),
+			        COALESCE(SUM(size), 0)
+			   FROM messages
+			  GROUP BY account_id, folder`
+		),
+		db.prepare('DELETE FROM attachment_stats'),
+		db.prepare(
+			`INSERT INTO attachment_stats (account_id, total, size_bytes)
+			 SELECT account_id, COUNT(*), COALESCE(SUM(size), 0)
+			   FROM attachments
+			  GROUP BY account_id`
+		)
+	]);
 }
 
 // --- attachments ----------------------------------------------------------

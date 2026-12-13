@@ -4,8 +4,9 @@
 //   2. Reconcile per-account cached storage usage with reality.
 
 import {
-	listAccounts,
-	deleteTrashOlderThan
+	listAccountIds,
+	deleteTrashOlderThan,
+	rebuildStats
 } from '../db/queries.js';
 import { reconcileStorageUsed } from '../db/storage.js';
 
@@ -38,14 +39,21 @@ export async function runMaintenance(env, ctx) {
 		result.trashEmptied = removed;
 
 		// --- 2. Storage usage reconciliation -------------------------------
-		const accounts = await listAccounts(env.DB);
-		for (const account of accounts) {
+		// Re-derive the trigger-maintained counters from the raw rows first
+		// (safety net, once a day), then reconcile each account against them.
+		try {
+			await rebuildStats(env.DB);
+		} catch (err) {
+			console.warn('[cron] stats rebuild failed', err);
+		}
+		const accountIds = await listAccountIds(env.DB);
+		for (const accountId of accountIds) {
 			try {
-				const { updated } = await reconcileStorageUsed(env.DB, account.id);
+				const { updated } = await reconcileStorageUsed(env.DB, accountId);
 				result.accountsReconciled += 1;
 				if (updated) result.storageWrites += 1;
 			} catch (err) {
-				console.warn('[cron] reconcile failed for account', account.id, err);
+				console.warn('[cron] reconcile failed for account', accountId, err);
 			}
 		}
 

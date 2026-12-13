@@ -1,6 +1,6 @@
 import type { PageServerLoad } from './$types';
 import { redirect } from '@sveltejs/kit';
-import { listMessages, countMessagesInFolder } from '$lib/server/db/queries';
+import { listMessages, countMessagesInFolder, encodeCursor } from '$lib/server/db/queries';
 
 export const load: PageServerLoad = async ({ locals, platform, url }) => {
 	if (!locals.user) throw redirect(303, '/login');
@@ -10,17 +10,23 @@ export const load: PageServerLoad = async ({ locals, platform, url }) => {
 	const total = await countMessagesInFolder(platform!.env.DB, locals.user.accountId, 'INBOX');
 	const totalPages = Math.max(1, Math.ceil(total / pageSize));
 
+	// Prev/Next carry a keyset cursor so each page reads only pageSize rows;
+	// a bare ?page=N (numbered link) falls back to an index-only OFFSET.
 	const messages = await listMessages(platform!.env.DB, locals.user.accountId, 'INBOX', {
 		limit: pageSize,
-		offset: (page - 1) * pageSize
+		offset: (page - 1) * pageSize,
+		before: page > 1 ? url.searchParams.get('before') : null,
+		after: page > 1 ? url.searchParams.get('after') : null
 	});
+	const nextCursor = encodeCursor(messages[messages.length - 1]);
+	const prevCursor = encodeCursor(messages[0]);
 
 	return {
 		folder: 'INBOX',
 		folderSlug: 'inbox',
 		messages: messages.map(serialise),
 		userEmail: locals.user.email,
-		pagination: { page, pageSize, total, totalPages }
+		pagination: { page, pageSize, total, totalPages, nextCursor, prevCursor }
 	};
 };
 

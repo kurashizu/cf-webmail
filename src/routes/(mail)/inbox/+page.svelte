@@ -526,7 +526,7 @@
 		</ul>
 	{/if}
 
-	<Pager page={data.pagination.page} totalPages={data.pagination.totalPages} baseHref="/inbox" />
+	<Pager page={data.pagination.page} totalPages={data.pagination.totalPages} baseHref="/inbox" nextCursor={data.pagination.nextCursor} prevCursor={data.pagination.prevCursor} />
 </section>
 
 <style>

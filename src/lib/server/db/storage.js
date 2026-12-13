@@ -70,31 +70,34 @@ export async function reserveDailySendSlot(db, accountId) {
 }
 
 /**
- * Recompute the user's real storage usage from authoritative tables.
- * Two indexed SUMs; cheap even at thousands of rows.
+ * The user's real storage usage: SUM(messages.size) + SUM(attachments.size).
+ * Read from folder_stats / attachment_stats, which triggers keep exact on
+ * every write (migrations/0009_query_cost.sql), so this is a few-row read
+ * instead of a scan of the whole mailbox. The nightly cron rebuilds those
+ * tables from the raw rows as a safety net.
  */
 export async function recomputeStorageUsed(db, accountId) {
 	const row = await db
 		.prepare(
 			`SELECT
-			   COALESCE((SELECT SUM(size) FROM messages    WHERE account_id = ?), 0) +
-			   COALESCE((SELECT SUM(size) FROM attachments WHERE account_id = ?), 0)
+			   COALESCE((SELECT SUM(size_bytes) FROM folder_stats     WHERE account_id = ?), 0) +
+			   COALESCE((SELECT size_bytes      FROM attachment_stats WHERE account_id = ?), 0)
 			   AS used`
 		)
 		.bind(accountId, accountId)
 		.first();
-	return Number(row?.used || 0);
+	return Math.max(0, Number(row?.used || 0));
 }
 
 /**
- * Count of messages currently in any folder for an account.
+ * Count of messages currently in any folder for an account (from folder_stats).
  */
 export async function countMessages(db, accountId) {
 	const row = await db
-		.prepare('SELECT COUNT(*) AS c FROM messages WHERE account_id = ?')
+		.prepare('SELECT COALESCE(SUM(total), 0) AS c FROM folder_stats WHERE account_id = ?')
 		.bind(accountId)
 		.first();
-	return Number(row?.c || 0);
+	return Math.max(0, Number(row?.c || 0));
 }
 
 /**
@@ -194,7 +197,7 @@ export async function getStorageSnapshot(db, accountId) {
 	const row = await db
 		.prepare(
 			`SELECT a.quota_bytes, a.quota_messages, a.storage_used_bytes,
-			        (SELECT COUNT(*) FROM messages WHERE account_id = a.id) AS message_count
+			        COALESCE((SELECT SUM(total) FROM folder_stats WHERE account_id = a.id), 0) AS message_count
 			   FROM accounts a
 			  WHERE a.id = ?`
 		)

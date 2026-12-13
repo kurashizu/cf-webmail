@@ -317,7 +317,7 @@
 		</ul>
 	{/if}
 
-	<Pager page={data.pagination.page} totalPages={data.pagination.totalPages} baseHref={`/${data.folderSlug}`} />
+	<Pager page={data.pagination.page} totalPages={data.pagination.totalPages} baseHref={`/${data.folderSlug}`} nextCursor={data.pagination.nextCursor} prevCursor={data.pagination.prevCursor} />
 </section>
 
 <style>

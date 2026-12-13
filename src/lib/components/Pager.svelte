@@ -3,8 +3,26 @@
 		page: number;
 		totalPages: number;
 		baseHref: string;
+		/** Cursor of the last row on this page; Next uses it to skip OFFSET. */
+		nextCursor?: string;
+		/** Cursor of the first row on this page; Prev uses it to skip OFFSET. */
+		prevCursor?: string;
 	}
-	let { page, totalPages, baseHref }: Props = $props();
+	let { page, totalPages, baseHref, nextCursor = '', prevCursor = '' }: Props = $props();
+
+	// Page 1 is always the cheap no-offset query, so Prev to it needs no cursor.
+	const prevHref = $derived(
+		page <= 2
+			? baseHref
+			: prevCursor
+				? `${baseHref}?page=${page - 1}&after=${encodeURIComponent(prevCursor)}`
+				: `${baseHref}?page=${page - 1}`
+	);
+	const nextHref = $derived(
+		nextCursor
+			? `${baseHref}?page=${page + 1}&before=${encodeURIComponent(nextCursor)}`
+			: `${baseHref}?page=${page + 1}`
+	);
 
 	const pages = $derived.by(() => {
 		if (totalPages <= 7) {
@@ -34,7 +52,7 @@
 			class="pager-btn"
 			class:disabled={page <= 1}
 			aria-disabled={page <= 1}
-			href={page > 1 ? `${baseHref}?page=${page - 1}` : baseHref}
+			href={prevHref}
 			aria-label="Previous page"
 		>‹ Prev</a>
 		<div class="pages">
@@ -55,7 +73,7 @@
 			class="pager-btn"
 			class:disabled={page >= totalPages}
 			aria-disabled={page >= totalPages}
-			href={page < totalPages ? `${baseHref}?page=${page + 1}` : baseHref}
+			href={page < totalPages ? nextHref : baseHref}
 			aria-label="Next page"
 		>Next ›</a>
 	</nav>

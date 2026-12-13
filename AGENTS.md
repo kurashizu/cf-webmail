@@ -74,6 +74,7 @@ src/
 migrations/0001_init.sql
 migrations/0002_storage_quota.sql   # quota_bytes, quota_messages, storage_used_bytes
 migrations/0008_sessions_and_oauth.sql  # D1 sessions + OAuth tables for /mcp
+migrations/0009_query_cost.sql      # trigger-kept counters + FTS5 search (see D1 query cost)
 vite.config.ts                       # Injects email() + scheduled() handlers
 wrangler.jsonc                       # Bindings + cron "0 3 * * *"
 ```
@@ -174,6 +175,42 @@ own OAuth 2.1 authorization server — no extra bindings or secrets:
   Origin on those two paths only, so SvelteKit's CSRF guard lets them
   through. Under `vite dev` that shim is absent — test the token endpoint
   with `wrangler dev` on a build.
+
+## D1 query cost (migration 0009)
+
+D1 bills by rows read, so request paths must not scan a mailbox:
+
+- `folder_stats` (per account + folder: total, unseen, flagged,
+  with_attachments, size_bytes) and `attachment_stats` (per account) are
+  kept exact by SQL triggers on `messages` / `attachments`. Sidebar counts,
+  list totals, quota checks, `/api/storage` and the admin user list read
+  these instead of `COUNT(*)` / `SUM()` / `LIKE '%\Seen%'` scans. Any
+  write path (including raw SQL) keeps them right; no app code needs to
+  bump them. The nightly cron rebuilds both tables from the raw rows as a
+  safety net (`rebuildStats`).
+- `messages_fts` is an FTS5 `trigram` index (subject, from, to, cc,
+  preview), synced by triggers. Search uses it for terms of 3+ characters
+  and falls back to the per-account `LIKE` scan for shorter ones (trigram
+  can't index 1–2 characters, which matters for 2-character Chinese words).
+  `wrangler d1 export` does not support virtual tables, so drop
+  `messages_fts` (and its three triggers) before an export if you need one.
+- Folder lists page with a keyset cursor (`?page=N&before=<received_at>_<id>`
+  / `&after=`) on `idx_messages_folder_page`; numbered page links still use
+  OFFSET, but through an index-only rowid subquery. Starred uses the partial
+  index `idx_messages_flagged_page`; queries must repeat its WHERE
+  expression `instr(flags, '\Flagged') > 0` verbatim.
+- The migration is purely additive, so the previous Worker version runs
+  fine on the new schema (triggers keep the new tables current meanwhile).
+  To remove it by hand:
+
+  ```sql
+  DROP TRIGGER messages_stats_ai; DROP TRIGGER messages_stats_ad; DROP TRIGGER messages_stats_au;
+  DROP TRIGGER attachments_stats_ai; DROP TRIGGER attachments_stats_ad; DROP TRIGGER attachments_stats_au;
+  DROP TRIGGER messages_fts_ai; DROP TRIGGER messages_fts_ad; DROP TRIGGER messages_fts_au;
+  DROP TABLE messages_fts; DROP TABLE folder_stats; DROP TABLE attachment_stats;
+  DROP INDEX idx_messages_folder_page; DROP INDEX idx_messages_flagged_page;
+  DELETE FROM d1_migrations WHERE name = '0009_query_cost.sql';
+  ```
 
 ## Internationalization
 
