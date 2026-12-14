@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from './Icon.svelte';
+
 	interface Props {
 		page: number;
 		totalPages: number;
@@ -49,12 +51,12 @@
 {#if totalPages > 1}
 	<nav class="pager" aria-label="Pagination">
 		<a
-			class="pager-btn"
+			class="icon-btn pager-btn"
 			class:disabled={page <= 1}
 			aria-disabled={page <= 1}
 			href={prevHref}
 			aria-label="Previous page"
-		>‹ Prev</a>
+		><Icon name="chevron_left" /></a>
 		<div class="pages">
 			{#each pages as n (n === '…' ? `gap-${pages.indexOf(n)}` : n)}
 				{#if n === '…'}
@@ -70,12 +72,12 @@
 			{/each}
 		</div>
 		<a
-			class="pager-btn"
+			class="icon-btn pager-btn"
 			class:disabled={page >= totalPages}
 			aria-disabled={page >= totalPages}
 			href={page < totalPages ? nextHref : baseHref}
 			aria-label="Next page"
-		>Next ›</a>
+		><Icon name="chevron_right" /></a>
 	</nav>
 {/if}
 
@@ -84,43 +86,42 @@
 		display: flex;
 		align-items: center;
 		justify-content: center;
-		gap: var(--space-3);
-		padding: var(--space-5) 0;
+		gap: var(--space-2);
+		padding: var(--space-4) 0;
 	}
-	.pager-btn,
+	.pages {
+		display: flex;
+		align-items: center;
+		gap: 2px;
+	}
 	.pager-link {
 		display: inline-grid;
 		place-items: center;
-		min-width: 34px;
-		height: 34px;
-		padding: 0 10px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		color: var(--text-secondary);
-		font-size: 12px;
-		transition: all var(--transition-fast);
+		min-width: 40px;
+		height: 40px;
+		padding: 0 var(--space-2);
+		border-radius: var(--radius-full);
+		color: var(--md-on-surface-variant);
+		font-weight: 500;
 	}
-	.pager-btn { padding: 0 12px; }
-	.pager-link:hover:not(.active),
-	.pager-btn:hover:not(.disabled) {
-		border-color: var(--accent);
-		color: var(--accent);
-		background: var(--accent-subtle);
+	.pager-link:hover {
+		background: var(--md-hover);
 	}
 	.pager-link.active {
-		border-color: var(--accent);
-		background: var(--accent);
-		color: white;
+		background: var(--md-secondary-container);
+		color: var(--md-on-secondary-container);
 	}
 	.pager-btn.disabled {
-		opacity: .4;
+		opacity: 0.38;
 		pointer-events: none;
 	}
-	.gap { color: var(--text-muted); font-size: 12px; padding: 0 4px; }
-	.pages { display: flex; align-items: center; gap: 4px; }
-
+	.gap {
+		padding: 0 var(--space-1);
+		color: var(--md-outline);
+	}
 	@media (max-width: 480px) {
-		.pager { gap: var(--space-2); }
-		.pager .gap { display: none; }
+		.pager .gap {
+			display: none;
+		}
 	}
 </style>

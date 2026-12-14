@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { onMount } from 'svelte';
 	import { invalidate } from '$app/navigation';
-	import { formatDate, initials } from '$lib/format';
+	import { formatDate } from '$lib/format';
+	import Icon from '$lib/components/Icon.svelte';
+	import MessageRow from '$lib/components/MessageRow.svelte';
+	import StorageBanner from '$lib/components/StorageBanner.svelte';
 	import { toastStore } from '$lib/toast';
 	import Pager from '$lib/components/Pager.svelte';
 	import { t, type Locale } from '$lib/i18n';
@@ -21,24 +24,10 @@
 	let selected = $state<Set<string>>(new Set());
 	let bulkBusy = $state(false);
 	let selectAllInput = $state<HTMLInputElement | null>(null);
-	let storageDismissed = $state(false);
 	let markAllReadBusy = $state(false);
-	let storage = $state<{ used_bytes: number; quota_bytes: number; message_count: number; quota_messages: number } | null>(null);
 
 	const allSelected = $derived(messages.length > 0 && selected.size === messages.length);
 	const partiallySelected = $derived(selected.size > 0 && selected.size < messages.length);
-
-	const storageLevel = $derived.by(() => {
-		if (!storage) return null;
-		const qBytes = Number(storage.quota_bytes || 0);
-		const qMessages = Number(storage.quota_messages || 0);
-		const bytesRatio = qBytes > 0 ? Number(storage.used_bytes || 0) / qBytes : 0;
-		const messagesRatio = qMessages > 0 ? Number(storage.message_count || 0) / qMessages : 0;
-		const ratio = Math.max(bytesRatio, messagesRatio);
-		if (ratio >= 0.95) return 'critical';
-		if (ratio >= 0.85) return 'high';
-		return null;
-	});
 
 	async function markAllRead() {
 		if (markAllReadBusy) return;
@@ -67,19 +56,6 @@
 		} finally {
 			markAllReadBusy = false;
 		}
-	}
-
-	async function loadStorageSnapshot() {
-		try {
-			const response = await fetch('/api/storage', { headers: { accept: 'application/json' } });
-			if (response.ok) storage = await response.json();
-		} catch {
-			/* silent */
-		}
-	}
-
-	function formatMB(bytes: number) {
-		return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
 	}
 
 	async function refreshInbox(manual = false) {
@@ -112,8 +88,6 @@
 
 	onMount(() => {
 		lastUpdated = new Date();
-		loadStorageSnapshot();
-		const storageTimer = window.setInterval(loadStorageSnapshot, 60_000);
 		const timer = window.setInterval(() => refreshInbox(), 10_000);
 		const onVisible = () => {
 			if (document.visibilityState === 'visible') refreshInbox();
@@ -121,7 +95,6 @@
 		document.addEventListener('visibilitychange', onVisible);
 		return () => {
 			window.clearInterval(timer);
-			window.clearInterval(storageTimer);
 			document.removeEventListener('visibilitychange', onVisible);
 		};
 	});
@@ -263,265 +236,111 @@
 		}
 	}
 
-	/** Format "X used · Y messages" line in the storage banner. */
-	function storageQuotaText(): string {
-		if (!storage) return '';
-		const used = formatMB(Number(storage.used_bytes || 0));
-		const total = storage.quota_bytes ? formatMB(storage.quota_bytes) : tt('settings.storageQuotaUnlimited');
-		const count = Number(storage.message_count || 0).toLocaleString();
-		const countLimit = storage.quota_messages
-			? storage.quota_messages.toLocaleString()
-			: '∞';
-		return `${used} / ${total} · ${count} / ${countLimit}`;
-	}
 </script>
 
 <svelte:head>
 	<title>{tt('inbox.title')} · {tt('common.brandName')}</title>
 </svelte:head>
 
-<section class="page">
-	<header class="page-head">
-		<div>
-			<p class="eyebrow">{tt('nav.inbox')}</p>
+<section class="mail-page">
+	<div class="list-toolbar">
+		{#if messages.length > 0}
+			<label class="select-all" title={tt('inbox.selectAll')}>
+				<input bind:this={selectAllInput} type="checkbox" checked={allSelected} onchange={toggleAll} aria-label={tt('inbox.selectAll')} />
+			</label>
+		{/if}
+		{#if selected.size > 0}
+			<h1>{tt('inbox.selectedCount', { count: selected.size })}</h1>
+			<span class="spacer"></span>
+			<button class="icon-btn" data-action="mark-read" disabled={bulkBusy} onclick={() => bulkAction('read')} title={tt('inbox.markAsRead')} aria-label={tt('inbox.markAsRead')}><Icon name="mark_email_read" /></button>
+			<button class="icon-btn" data-action="mark-unread" disabled={bulkBusy} onclick={() => bulkAction('unread')} title={tt('message.markUnread')} aria-label={tt('message.markUnread')}><Icon name="mark_email_unread" /></button>
+			<button class="icon-btn" data-action="star" disabled={bulkBusy} onclick={() => bulkAction('star')} title={tt('inbox.addStar')} aria-label={tt('inbox.addStar')}><Icon name="star_fill" /></button>
+			<button class="icon-btn" data-action="unstar" disabled={bulkBusy} onclick={() => bulkAction('unstar')} title={tt('inbox.removeStar')} aria-label={tt('inbox.removeStar')}><Icon name="star" /></button>
+			<button class="icon-btn" data-action="trash" disabled={bulkBusy} onclick={() => bulkAction('move', 'Trash')} title={tt('inbox.moveToTrash')} aria-label={tt('inbox.moveToTrash')}><Icon name="delete" /></button>
+		{:else}
 			<h1>{tt('inbox.title')}</h1>
-		</div>
-		<div class="head-actions">
-			<div
+			<span class="spacer"></span>
+			<span
 				class="sync-status"
-				title={lastUpdated
-					? tt('inbox.lastUpdated', { time: lastUpdated.toLocaleTimeString() })
-					: tt('inbox.checkingMail')}
+				title={lastUpdated ? tt('inbox.lastUpdated', { time: lastUpdated.toLocaleTimeString() }) : tt('inbox.checkingMail')}
 			>
-				<span class="dot" class:syncing={refreshing}></span>{refreshing
-					? tt('inbox.checking')
-					: tt('inbox.live')}
-			</div>
-			<button
-				class="refresh"
-				type="button"
-				onclick={() => refreshInbox(true)}
-				disabled={refreshing}
-				aria-label={tt('inbox.refreshAria')}
-				title={tt('inbox.refreshAria')}
-			>
-				<svg viewBox="0 0 24 24" fill="none"
-					><path
-						d="M20 7v5h-5M4 17v-5h5M18.4 10a7 7 0 0 0-12-3L4 9m16 6-2.4 2a7 7 0 0 1-12-3"
-						stroke="currentColor"
-						stroke-width="1.7"
-						stroke-linecap="round"
-						stroke-linejoin="round"
-					/></svg
-				>
+				<span class="dot" class:syncing={refreshing}></span>{refreshing ? tt('inbox.checking') : tt('inbox.live')}
+			</span>
+			<span class="meta-text">{tt('common.messageCount', { count: messages.length })}</span>
+			<button class="icon-btn" type="button" onclick={() => refreshInbox(true)} disabled={refreshing} aria-label={tt('inbox.refreshAria')} title={tt('inbox.refreshAria')}>
+				<Icon name="refresh" class={refreshing ? 'spin' : ''} />
 			</button>
-			<button
-				class="mark-all-read"
-				type="button"
-				onclick={markAllRead}
-				disabled={markAllReadBusy}
-				title={tt('inbox.markAllRead')}
-				aria-label={tt('inbox.markAllReadAria')}
-			>
-				<svg viewBox="0 0 24 24" fill="none"
-					><path
-						d="M3 6h18v12H3V6Zm0 1 9 7 9-7"
-						stroke="currentColor"
-						stroke-width="1.7"
-						stroke-linejoin="round"
-					/></svg
-				>
+			<button class="icon-btn" type="button" onclick={markAllRead} disabled={markAllReadBusy} title={tt('inbox.markAllRead')} aria-label={tt('inbox.markAllReadAria')}>
+				<Icon name="drafts" />
 			</button>
-			<span class="count">{tt('common.messageCount', { count: messages.length })}</span>
-		</div>
-	</header>
+		{/if}
+	</div>
 
-	{#if storageLevel && !storageDismissed}
-		<div class="storage-banner" data-level={storageLevel} role="status">
-			<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"
-				><path
-					d="M12 9v4m0 4h.01M10.3 3.86c.77-1.36 2.63-1.36 3.4 0l8.45 14.86A2 2 0 0 1 20.4 22H3.6a2 2 0 0 1-1.75-3.28L10.3 3.86Z"
-					stroke="currentColor"
-					stroke-width="1.7"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/></svg
-			>
-			<div>
-				<strong>{storageLevel === 'critical' ? tt('mail.storageCritical') : tt('mail.storageHigh')}</strong>
-				<span>{storageQuotaText()}</span>
-			</div>
-			<a class="btn btn-ghost" href="/settings#storage">{tt('common.manage')}</a>
-			<button type="button" aria-label={tt('common.dismiss')} onclick={() => (storageDismissed = true)}>×</button>
-		</div>
-	{/if}
+	<StorageBanner locale={data.locale as Locale} />
 
 	{#if newMessageCount > 0}
-		<button class="new-mail" type="button" onclick={() => (newMessageCount = 0)}>
-			<svg viewBox="0 0 24 24" fill="none"
-				><path
-					d="M4 6h16v12H4V6Zm0 1 8 6 8-6"
-					stroke="currentColor"
-					stroke-width="1.7"
-					stroke-linejoin="round"
-				/></svg
-			>
+		<button class="new-mail alert success mail-banner" type="button" onclick={() => (newMessageCount = 0)}>
+			<Icon name="mail" />
 			{tt('inbox.newMessages', { count: newMessageCount })}
 			<span>{tt('common.dismiss')}</span>
 		</button>
 	{/if}
 
-	{#if actionError}
-		<div class="action-error" role="alert">{actionError}</div>
-	{/if}
-
-	{#if messages.length > 0}
-		<div class="bulk-bar card" class:has-selection={selected.size > 0}>
-			<label class="select-all" title={tt('inbox.selectAll')}>
-				<input
-					bind:this={selectAllInput}
-					type="checkbox"
-					checked={allSelected}
-					onchange={toggleAll}
-				/>
-				<span>{selected.size
-					? tt('inbox.selectedCount', { count: selected.size })
-					: tt('inbox.selectAll')}</span>
-			</label>
-			{#if selected.size > 0}
-				<div class="bulk-actions">
-					<button
-						data-action="mark-read"
-						disabled={bulkBusy}
-						onclick={() => bulkAction('read')}
-						title={tt('inbox.markAsRead')}
-					>
-						<svg viewBox="0 0 24 24" fill="none"
-							><path
-								d="M3 6h18v12H3V6Zm0 1 9 7 9-7"
-								stroke="currentColor"
-								stroke-width="1.7"
-								stroke-linejoin="round"
-							/></svg
-						>
-						<span>{tt('inbox.bulkRead')}</span>
-					</button>
-					<button
-						data-action="mark-unread"
-						disabled={bulkBusy}
-						onclick={() => bulkAction('unread')}
-						title={tt('message.markUnread')}
-					>
-						<svg viewBox="0 0 24 24" fill="none"
-							><path
-								d="M3 7h18v11H3V7Zm0 0 9 6 9-6"
-								stroke="currentColor"
-								stroke-width="1.7"
-							/></svg
-						>
-						<span>{tt('inbox.bulkUnread')}</span>
-					</button>
-					<button
-						data-action="star"
-						disabled={bulkBusy}
-						onclick={() => bulkAction('star')}
-						title={tt('inbox.addStar')}
-					>
-						☆<span>{tt('inbox.bulkStar')}</span>
-					</button>
-					<button
-						data-action="unstar"
-						disabled={bulkBusy}
-						onclick={() => bulkAction('unstar')}
-						title={tt('inbox.removeStar')}
-					>
-						★<span>{tt('inbox.bulkUnstar')}</span>
-					</button>
-					<button
-						class="trash"
-						data-action="trash"
-						disabled={bulkBusy}
-						onclick={() => bulkAction('move', 'Trash')}
-						title={tt('inbox.moveToTrash')}
-					>
-						<svg viewBox="0 0 24 24" fill="none"
-							><path
-								d="M5 7h14m-11 0 1 13h6l1-13m-6 4v5m4-5v5M9 7l1-3h4l1 3"
-								stroke="currentColor"
-								stroke-width="1.7"
-								stroke-linecap="round"
-							/></svg
-						>
-						<span>{tt('inbox.bulkTrash')}</span>
-					</button>
-				</div>
-			{/if}
-		</div>
-	{/if}
+	{#if actionError}<div class="alert error mail-banner" role="alert">{actionError}</div>{/if}
 
 	{#if messages.length === 0}
 		<div class="empty">
-			<div class="empty-icon" aria-hidden="true">✉</div>
+			<div class="empty-icon" aria-hidden="true"><Icon name="inbox" size={32} /></div>
 			<h2>{tt('inbox.empty.title')}</h2>
 			<p>{tt('inbox.empty.bodyBefore')}<code>{data.userEmail}</code>{tt('inbox.empty.bodyAfter')}</p>
 		</div>
 	{:else}
-		<ul class="list" aria-label={tt('inbox.title')}>
+		<ul class="message-list" aria-label={tt('inbox.title')}>
 			{#each messages as message (message.id)}
-				<li class="msg" class:unread={isUnread(message)} class:selected={selected.has(message.id)}>
-					<span class="unread-dot" aria-hidden="true"></span>
-					<label class="row-select" aria-label={`Select ${message.subject}`}>
-						<input
-							type="checkbox"
-							checked={selected.has(message.id)}
-							onchange={() => toggleSelected(message.id)}
-						/>
-					</label>
-					<a href={`/inbox/${message.id}`} class="message-link" aria-label={`Open ${message.subject}`}>
-						<div class="avatar" aria-hidden="true">{initials(message.fromName || message.fromAddr)}</div>
-						<div class="meta">
-							<div class="line">
-								<span class="from">{message.fromName || message.fromAddr || tt('inbox.unknownSender')}</span>
-								<span class="time">{formatDate(message.receivedAt)}</span>
-							</div>
-							<div class="subject">{message.subject}</div>
-							<div class="preview">{message.preview || tt('inbox.noPreview')}</div>
-						</div>
-						{#if message.hasAttachments}
-							<span class="attachment" title={tt('inbox.hasAttachments')} aria-label={tt('inbox.hasAttachments')}>⌕</span>
-						{/if}
-					</a>
-					<div class="row-actions" aria-label="Message actions">
+				<MessageRow
+					href={`/inbox/${message.id}`}
+					linkLabel={`Open ${message.subject}`}
+					avatarName={message.fromName || message.fromAddr}
+					sender={message.fromName || message.fromAddr || tt('inbox.unknownSender')}
+					subject={message.subject}
+					preview={message.preview || tt('inbox.noPreview')}
+					time={formatDate(message.receivedAt)}
+					unread={isUnread(message)}
+					selected={selected.has(message.id)}
+					onSelect={() => toggleSelected(message.id)}
+					attachmentLabel={message.hasAttachments ? tt('inbox.hasAttachments') : ''}
+				>
+					{#snippet actions()}
 						<button
-							class="icon-button star"
-							class:active={isStarred(message)}
-							type="button"
-							disabled={busy.has(message.id)}
-							onclick={() => toggleStar(message)}
-							aria-label={isStarred(message) ? tt('inbox.removeStar') : tt('inbox.addStar')}
-							title={isStarred(message) ? tt('inbox.removeStar') : tt('inbox.addStar')}
-							data-action="star"
-						>{isStarred(message) ? '★' : '☆'}</button>
-						<button
-							class="icon-button"
+							class="icon-btn secondary"
 							type="button"
 							disabled={busy.has(message.id)}
 							onclick={() => toggleRead(message)}
 							aria-label={isUnread(message) ? tt('inbox.markAsRead') : tt('inbox.markAsUnread')}
 							title={isUnread(message) ? tt('inbox.markAsRead') : tt('inbox.markAsUnread')}
 							data-action="mark-unread"
-						>{isUnread(message) ? '○' : '●'}</button>
+						><Icon name={isUnread(message) ? 'mark_email_read' : 'mark_email_unread'} /></button>
 						<button
-							class="icon-button danger"
+							class="icon-btn secondary"
 							type="button"
 							disabled={busy.has(message.id)}
 							onclick={() => moveToTrash(message)}
 							aria-label={tt('inbox.moveToTrash')}
 							title={tt('inbox.moveToTrash')}
 							data-action="trash"
-						>×</button>
-					</div>
-				</li>
+						><Icon name="delete" /></button>
+						<button
+							class="icon-btn star-btn"
+							class:on={isStarred(message)}
+							type="button"
+							disabled={busy.has(message.id)}
+							onclick={() => toggleStar(message)}
+							aria-label={isStarred(message) ? tt('inbox.removeStar') : tt('inbox.addStar')}
+							title={isStarred(message) ? tt('inbox.removeStar') : tt('inbox.addStar')}
+							data-action="star"
+						><Icon name={isStarred(message) ? 'star_fill' : 'star'} /></button>
+					{/snippet}
+				</MessageRow>
 			{/each}
 		</ul>
 	{/if}
@@ -530,134 +349,40 @@
 </section>
 
 <style>
-	/* Inbox-specific: refresh + mark-all-read, sync indicator, per-row actions. */
 	.sync-status {
 		display: inline-flex;
 		align-items: center;
 		gap: 6px;
-		color: var(--text-muted);
-		font-size: 10px;
-		text-transform: uppercase;
-		letter-spacing: 0.06em;
+		color: var(--md-on-surface-variant);
+		font-size: 12px;
+		white-space: nowrap;
 	}
-	.sync-status > span {
-		width: 6px;
-		height: 6px;
+	.dot {
+		width: 8px;
+		height: 8px;
 		border-radius: 50%;
-		background: var(--color-online);
-		box-shadow: 0 0 0 3px var(--color-success-bg);
+		background: var(--color-success);
 	}
-	.sync-status > span.syncing {
-		background: var(--accent);
-		animation: inbox-pulse 1s ease infinite;
-	}
-	.refresh,
-	.mark-all-read {
-		width: 32px;
-		height: 32px;
-		display: grid;
-		place-items: center;
-		border-radius: var(--radius-md);
-		color: var(--text-muted);
-		transition: background var(--transition-fast), color var(--transition-fast);
-	}
-	.refresh:hover:not(:disabled),
-	.mark-all-read:hover:not(:disabled) {
-		background: var(--accent-subtle);
-		color: var(--accent);
-	}
-	.refresh:disabled,
-	.mark-all-read:disabled {
-		cursor: wait;
-		opacity: 0.55;
-	}
-	.refresh svg,
-	.mark-all-read svg {
-		width: 17px;
-		height: 17px;
+	.dot.syncing {
+		background: var(--md-primary);
 	}
 	.new-mail {
-		width: 100%;
-		display: flex;
 		align-items: center;
-		gap: 9px;
-		margin-bottom: var(--space-4);
-		padding: 10px 13px;
-		border: 1px solid var(--accent-soft);
-		border-radius: var(--radius-md);
-		background: var(--accent-subtle);
-		color: var(--accent);
-		font-size: 12px;
 		text-align: left;
-	}
-	.new-mail svg {
-		width: 17px;
-		height: 17px;
 	}
 	.new-mail span {
 		margin-left: auto;
-		color: var(--text-muted);
-		font-size: 10px;
-		text-transform: uppercase;
+		font-weight: 500;
 	}
-	@keyframes inbox-pulse {
-		50% { opacity: 0.35; transform: scale(0.8); }
+	button.new-mail {
+		width: calc(100% - var(--space-8));
 	}
-
-	/* Inbox rows have an extra column for hover-revealed actions. */
-	.msg {
-		grid-template-columns: 8px 32px minmax(0, 1fr) auto;
+	.star-btn.on {
+		color: var(--color-star);
 	}
-	.attachment {
-		color: var(--accent);
-		font-size: 14px;
-	}
-	.row-actions {
-		display: flex;
-		align-items: center;
-		gap: 4px;
-		padding-right: 6px;
-		opacity: 0;
-		transition: opacity var(--transition-fast);
-	}
-	.msg:hover .row-actions,
-	.msg.unread .row-actions {
-		opacity: 1;
-	}
-	.icon-button {
-		width: 28px;
-		height: 28px;
-		display: grid;
-		place-items: center;
-		border: 0;
-		background: transparent;
-		border-radius: var(--radius-sm);
-		color: var(--text-secondary);
-		cursor: pointer;
-		font-size: 14px;
-	}
-	.icon-button:hover:not(:disabled) {
-		background: var(--bg-elevated);
-		color: var(--text-primary);
-	}
-	.icon-button:disabled {
-		opacity: 0.4;
-		cursor: wait;
-	}
-	.icon-button.star.active {
-		color: var(--accent);
-	}
-	.icon-button.danger:hover {
-		color: var(--color-danger);
-	}
-	@media (max-width: 720px) {
-		.row-actions {
-			opacity: 1;
-			gap: 8px;
-		}
-		.icon-button {
-			width: 36px;
-			height: 36px;
+	@media (max-width: 480px) {
+		.sync-status {
+			display: none;
 		}
 	}
 </style>

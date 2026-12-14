@@ -58,8 +58,6 @@
 		font-size: 12px;
 		font-weight: 500;
 		color: var(--text-secondary);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
 	}
 	ul { margin: var(--space-2) 0; padding-left: 1.2em; font-size: 14px; }
 	.note { margin: 0; font-size: 13px; color: var(--text-secondary); }
@@ -67,9 +65,8 @@
 		margin: 0;
 		padding: var(--space-3);
 		border-radius: var(--radius-md);
-		background: var(--color-danger-subtle);
-		border: 1px solid var(--color-danger-border);
-		color: var(--color-danger);
+		background: var(--color-danger-bg);
+		color: var(--color-on-danger-bg);
 		font-size: 13px;
 	}
 	.actions { display: flex; gap: var(--space-3); justify-content: flex-end; }

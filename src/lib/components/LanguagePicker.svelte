@@ -1,5 +1,6 @@
 <script lang="ts">
-	import { LOCALES, LOCALE_LABELS, LOCALE_SHORT, setLocale, type Locale } from '$lib/i18n';
+	import { LOCALES, LOCALE_LABELS, setLocale, type Locale } from '$lib/i18n';
+	import Icon from './Icon.svelte';
 
 	interface Props {
 		locale: Locale;
@@ -21,15 +22,10 @@
 	}
 </script>
 
-<label class="picker" class:compact={variant === 'compact'} class:busy>
-	<span class="short" aria-hidden="true">{LOCALE_SHORT[locale]}</span>
-	<span class="full" aria-hidden="true">{LOCALE_LABELS[locale]}</span>
-	<select
-		value={locale}
-		onchange={onChange}
-		disabled={busy}
-		aria-label="Language"
-	>
+<label class="picker" class:compact={variant === 'compact'} class:busy title={LOCALE_LABELS[locale]}>
+	<Icon name="translate" />
+	{#if variant === 'inline'}<span aria-hidden="true">{LOCALE_LABELS[locale]}</span>{/if}
+	<select value={locale} onchange={onChange} disabled={busy} aria-label="Language">
 		{#each LOCALES as code (code)}
 			<option value={code}>{LOCALE_LABELS[code]}</option>
 		{/each}
@@ -41,52 +37,30 @@
 		position: relative;
 		display: inline-flex;
 		align-items: center;
+		justify-content: center;
+		flex: none;
 		gap: var(--space-2);
-		padding: 6px 26px 6px 10px;
-		font-size: 11px;
-		font-weight: 600;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
-		color: var(--text-secondary);
-		border: 1px solid var(--border);
-		border-radius: var(--radius-sm);
-		background: var(--bg-card);
+		min-height: 40px;
+		padding: 0 var(--space-4);
+		border-radius: var(--radius-full);
+		color: var(--md-on-surface-variant);
+		font-weight: 500;
 		cursor: pointer;
-		transition: border-color 120ms ease, color 120ms ease;
-	}
-	.picker:hover {
-		border-color: var(--accent);
-		color: var(--accent);
-	}
-	.picker:focus-within {
-		border-color: var(--accent);
-		box-shadow: 0 0 0 2px var(--accent-subtle);
-		color: var(--text-primary);
-	}
-	.picker.busy {
-		opacity: 0.55;
-		pointer-events: none;
 	}
 	.picker.compact {
-		min-height: 36px;
-		padding: 8px 24px 8px 10px;
-		font-size: 10px;
+		width: 40px;
+		padding: 0;
 	}
-	.full {
-		display: none;
+	.picker:hover {
+		background: var(--md-hover);
+		color: var(--md-on-surface);
 	}
-	.short {
-		font-family: var(--font-mono);
-		font-size: 10px;
-		letter-spacing: 0.06em;
+	.picker:focus-within {
+		outline: 2px solid var(--md-primary);
 	}
-	@media (min-width: 720px) {
-		.short {
-			display: none;
-		}
-		.full {
-			display: inline;
-		}
+	.picker.busy {
+		opacity: 0.38;
+		pointer-events: none;
 	}
 	select {
 		position: absolute;
@@ -96,22 +70,5 @@
 		opacity: 0;
 		cursor: pointer;
 		appearance: none;
-		border: 0;
-	}
-	select:disabled {
-		cursor: progress;
-	}
-	/* Tiny caret indicator so users know it's interactive. */
-	.picker::after {
-		content: '';
-		position: absolute;
-		right: 9px;
-		top: 50%;
-		width: 6px;
-		height: 6px;
-		border-right: 1.5px solid currentColor;
-		border-bottom: 1.5px solid currentColor;
-		transform: translateY(-70%) rotate(45deg);
-		pointer-events: none;
 	}
 </style>

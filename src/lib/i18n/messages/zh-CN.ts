@@ -55,7 +55,6 @@ const zhCN: Dict = {
 	'nav.starred': '已加星标',
 	'nav.sent': '已发送',
 	'nav.drafts': '草稿',
-	'nav.junk': '垃圾邮件',
 	'nav.trash': '已删除',
 	'nav.folders': '文件夹',
 	'nav.foldersMenu': '文件夹菜单',
@@ -266,7 +265,6 @@ const zhCN: Dict = {
 	'search.folderInbox': '收件箱',
 	'search.folderSent': '已发送',
 	'search.folderDrafts': '草稿',
-	'search.folderJunk': '垃圾邮件',
 	'search.folderTrash': '已删除',
 	'search.statusLabel': '状态',
 	'search.statusAny': '已读或未读',
@@ -514,6 +512,12 @@ const zhCN: Dict = {
 	'theme.dark': '深色',
 	'theme.light': '浅色',
 
+	'theme.system': '跟随系统',
+	'settings.appearanceHeading': '外观',
+	'settings.appearanceSubtitle': '主题与显示语言。',
+	'error.notFoundTitle': '找不到页面',
+	'error.notFoundBody': '您访问的页面不存在或已移动。',
+	'error.title': '出错了',
 	// ─── storage banner ───────────────────────────────────────────────────
 	'storage.banner.dismiss': '关闭存储提醒',
 	'storage.banner.headingHigh': '邮箱空间即将用尽',

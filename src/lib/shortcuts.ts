@@ -23,6 +23,9 @@ export function registerMailShortcuts(map: ShortcutMap): () => void {
 			return;
 		}
 
+		// Every other combination belongs to the browser (copy, paste, reload…).
+		if (event.ctrlKey || event.metaKey || event.altKey) return;
+
 		// Single-key shortcuts — only when not in an input
 		if (tag === 'INPUT' || tag === 'TEXTAREA') return;
 

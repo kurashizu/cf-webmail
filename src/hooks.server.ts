@@ -78,8 +78,18 @@ export const handle: Handle = async ({ event, resolve }) => {
 	// Replace the static <html lang="en"> with the resolved locale so screen
 	// readers, browser translation features, and search engine hints pick up
 	// the right language before any client JS runs.
+	// A pinned theme is stamped here too, so there is no flash of the other one.
+	const theme = event.cookies.get('krsz-theme');
+	const themeColor = theme === 'light' ? '#eff5f1' : theme === 'dark' ? '#0f1512' : null;
 	return resolve(event, {
-		transformPageChunk: ({ html }) => html.replace('<html lang="en"', `<html lang="${event.locals.locale}"`)
+		transformPageChunk: ({ html }) => {
+			const themeAttr = themeColor ? ` data-theme="${theme}"` : '';
+			html = html.replace('<html lang="en"', `<html lang="${event.locals.locale}"${themeAttr}`);
+			if (themeColor) {
+				html = html.replace(/(<meta name="theme-color" content=")#[0-9a-f]{6}/g, `$1${themeColor}`);
+			}
+			return html;
+		}
 	});
 };
 

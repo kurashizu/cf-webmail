@@ -56,7 +56,6 @@ const ja: Dict = {
 	'nav.starred': 'スター付き',
 	'nav.sent': '送信済み',
 	'nav.drafts': '下書き',
-	'nav.junk': '迷惑メール',
 	'nav.trash': 'ゴミ箱',
 	'nav.folders': 'フォルダ',
 	'nav.foldersMenu': 'フォルダメニュー',
@@ -267,7 +266,6 @@ const ja: Dict = {
 	'search.folderInbox': '受信箱',
 	'search.folderSent': '送信済み',
 	'search.folderDrafts': '下書き',
-	'search.folderJunk': '迷惑メール',
 	'search.folderTrash': 'ゴミ箱',
 	'search.statusLabel': 'ステータス',
 	'search.statusAny': '既読・未読どちらでも',
@@ -515,6 +513,12 @@ const ja: Dict = {
 	'theme.dark': 'ダーク',
 	'theme.light': 'ライト',
 
+	'theme.system': 'システム',
+	'settings.appearanceHeading': '外観',
+	'settings.appearanceSubtitle': 'テーマと表示言語。',
+	'error.notFoundTitle': 'ページが見つかりません',
+	'error.notFoundBody': 'お探しのページは存在しないか、移動されました。',
+	'error.title': 'エラーが発生しました',
 	// ─── storage banner ───────────────────────────────────────────────────
 	'storage.banner.dismiss': 'ストレージ通知を閉じる',
 	'storage.banner.headingHigh': 'メールボックス残量わずか',

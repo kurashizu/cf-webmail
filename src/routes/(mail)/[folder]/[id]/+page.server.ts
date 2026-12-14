@@ -7,7 +7,6 @@ const SLUG_MAP: Record<string, string> = {
 	sent: 'Sent',
 	drafts: 'Drafts',
 	trash: 'Trash',
-	junk: 'Junk',
 	starred: 'Starred'
 };
 

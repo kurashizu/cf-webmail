@@ -2,7 +2,7 @@ import type { RequestHandler } from './$types';
 import { error, json } from '@sveltejs/kit';
 import { getMessage, moveMessage } from '$lib/server/db/queries';
 
-const ALLOWED = new Set(['INBOX', 'Sent', 'Drafts', 'Trash', 'Junk', 'Starred']);
+const ALLOWED = new Set(['INBOX', 'Sent', 'Drafts', 'Trash', 'Starred']);
 
 export const POST: RequestHandler = async ({ params, locals, platform, request }) => {
 	if (!locals.user) throw error(401, 'Unauthorized');

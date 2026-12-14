@@ -145,6 +145,9 @@ function injectEmailHandler(): Plugin {
 
 export default defineConfig({
 	plugins: [sveltekit(), injectEmailHandler()],
+	// Targets with native light-dark(). Older ones make Lightning CSS rewrite it
+	// into variables resolved at :root, so `color-scheme` on a subtree is ignored.
+	build: { cssTarget: ['chrome123', 'edge123', 'firefox120', 'safari17.5'] },
 	define: {
 		__BUILD_COMMIT__: JSON.stringify(BUILD_COMMIT),
 		__BUILD_TIME__: JSON.stringify(BUILD_TIME)

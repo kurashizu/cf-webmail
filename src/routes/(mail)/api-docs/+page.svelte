@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '$lib/components/Icon.svelte';
 	import { onMount } from 'svelte';
 	import { t, type Locale } from '$lib/i18n';
 
@@ -91,200 +92,180 @@
 	<meta name="description" content={data.meta.tagline} />
 </svelte:head>
 
-<section class="page">
-	<header class="page-head">
-		<p class="eyebrow">{tt('apiDocs.eyebrow')}</p>
+<section class="mail-page">
+	<header class="list-toolbar">
 		<h1>{data.meta.title}</h1>
-		<p class="subtitle">{data.meta.tagline}</p>
 	</header>
 
-	<div class="intro card">
-		<div class="intro-icon" aria-hidden="true">
-			<svg viewBox="0 0 24 24" fill="none"><path d="M9 12a3 3 0 1 0 6 0 3 3 0 0 0-6 0Zm9-1a8 8 0 0 1-.2 1.8l2 1.6-2 3.4-2.4-1a8 8 0 0 1-3 1.8l-.4 2.5h-4l-.4-2.6a8 8 0 0 1-3-1.7l-2.4 1-2-3.4 2-1.6a8 8 0 0 1 0-3.6l-2-1.6 2-3.4 2.4 1a8 8 0 0 1 3-1.7L8 4h4l.4 2.5a8 8 0 0 1 3 1.8l2.4-1 2 3.4-2 1.6a8 8 0 0 1 .2 1.7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/></svg>
-		</div>
-		<div class="intro-body">
-			<div class="intro-top">
-				<div>
-					<h2>Base URL & authentication</h2>
-					<p>
-						All endpoints live at <code>{data.baseUrl}/api/…</code>. Authenticate with the
-						<code>session</code> cookie minted by <code>/login</code> — there is no API-key login.
-					</p>
+	<div class="page-body">
+		<p class="page-intro">{data.meta.tagline}</p>
+
+		<div class="intro card">
+			<div class="intro-icon" aria-hidden="true">
+				<Icon name="api" size={24} />
+			</div>
+			<div class="intro-body">
+				<div class="intro-top">
+					<div>
+						<h2>Base URL & authentication</h2>
+						<p>
+							All endpoints live at <code>{data.baseUrl}/api/…</code>. Authenticate with the
+							<code>session</code> cookie minted by <code>/login</code> — there is no API-key login.
+						</p>
+					</div>
+					<div class="intro-actions">
+						<a class="badge-link" href={data.jsonPath} target="_blank" rel="noopener">
+							<Icon name="open_in_new" size={16} />
+							<span>JSON</span>
+						</a>
+						<button
+							type="button"
+							class="copy-btn"
+							class:copied={copyState === 'copied'}
+							class:errored={copyState === 'error'}
+							onclick={copyJsonUrl}
+							aria-label={tt('apiDocs.copyUrl')}
+						>
+							{#if copyState === 'copied'}
+								<Icon name="check" size={16} />
+								{tt('apiDocs.copied')}
+							{:else if copyState === 'error'}
+								<Icon name="error" size={16} />
+								Press ⌘/Ctrl+C
+							{:else}
+								<Icon name="content_copy" size={16} />
+								{tt('apiDocs.copyUrl')}
+							{/if}
+						</button>
+					</div>
 				</div>
-				<div class="intro-actions">
-					<a class="badge-link" href={data.jsonPath} target="_blank" rel="noopener">
-						<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m8 7 5-5 5 5M13 2v14M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-						<span>JSON</span>
-					</a>
+				<details class="snippet">
+					<summary>
+						<Icon name="keyboard_arrow_down" />
+						Show a working curl example
+					</summary>
+					<pre class="code-block"><code>{exampleRequest}</code></pre>
+				</details>
+			</div>
+		</div>
+
+		<div class="tabs" role="tablist" aria-label="API sections">
+			{#each data.sections as section, index (section.id)}
+				<button
+					type="button"
+					role="tab"
+					id={`tab-${section.id}`}
+					aria-selected={activeSectionId === section.id}
+					aria-controls={`panel-${section.id}`}
+					tabindex={activeSectionId === section.id ? 0 : -1}
+					class="tab"
+					class:active={activeSectionId === section.id}
+					onclick={() => selectSection(section.id)}
+				>
+					<span class="tab-title">{section.title}</span>
+					<span class="tab-count">{section.endpoints.length}</span>
+				</button>
+			{/each}
+		</div>
+
+		{#if activeSection}
+				<div
+					id={`panel-${activeSection.id}`}
+					role="tabpanel"
+					aria-labelledby={`tab-${activeSection.id}`}
+					class="panel"
+				>
+				<header class="panel-head">
+					<p class="panel-tag">Section {activeIndex + 1} of {data.sections.length}</p>
+					<h2>{activeSection.title}</h2>
+					<p class="panel-tagline">{activeSection.tagline}</p>
+				</header>
+				<div class="endpoints">
+					{#each activeSection.endpoints as endpoint (endpoint.id)}
+						<article class="endpoint">
+							<header class="endpoint-head">
+								<h3>
+									<span class={methodClass(endpoint.method)}>{endpoint.method}</span>
+									<code class="path">{endpoint.path}</code>
+								</h3>
+								<span class="auth-tag" data-level={endpoint.auth}>{authLabel(endpoint.auth)}</span>
+							</header>
+							<p class="summary">{endpoint.summary}</p>
+							<p class="description">{endpoint.description}</p>
+
+							{#if endpoint.requestFields?.length}
+								<h4>Request</h4>
+								<div class="fields">
+									<div class="fields-head">
+										<span>Field</span>
+										<span>Type</span>
+										<span>Notes</span>
+									</div>
+									{#each endpoint.requestFields as field (field.name)}
+										<div class="field-row">
+											<div class="field-name">
+												<code>{field.name}</code>
+												{#if field.required}<span class="req">required</span>{/if}
+											</div>
+											<div class="field-type">
+												{#if field.values && field.values.length}
+													<span class="enum">{field.type}</span>
+													<ul class="enum-values">
+														{#each field.values as v (v)}<li>{v}</li>{/each}
+													</ul>
+												{:else}
+													{field.type}
+												{/if}
+											</div>
+											<div class="field-desc">{field.description}</div>
+										</div>
+									{/each}
+								</div>
+							{/if}
+
+							{#if endpoint.responseExample}
+								<h4>Response</h4>
+								<pre class="code-block"><code>{endpoint.responseExample}</code></pre>
+							{/if}
+
+							{#if endpoint.notes}
+								<p class="notes">{endpoint.notes}</p>
+							{/if}
+						</article>
+					{/each}
+				</div>
+				<nav class="panel-nav" aria-label="Section navigation">
 					<button
 						type="button"
-						class="copy-btn"
-						class:copied={copyState === 'copied'}
-						class:errored={copyState === 'error'}
-						onclick={copyJsonUrl}
-						aria-label={tt('apiDocs.copyUrl')}
+						class="pager"
+						disabled={activeIndex === 0}
+						onclick={() => selectSection(data.sections[activeIndex - 1].id)}
 					>
-						{#if copyState === 'copied'}
-							<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m5 12 4 4 10-10" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-							{tt('apiDocs.copied')}
-						{:else if copyState === 'error'}
-							<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.7"/><path d="M12 8v5m0 3h.01" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-							Press ⌘/Ctrl+C
-						{:else}
-							<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2" stroke="currentColor" stroke-width="1.7"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-							{tt('apiDocs.copyUrl')}
-						{/if}
+						<Icon name="chevron_left" />
+						<span>
+							<small>Previous</small>
+							<strong>{activeIndex > 0 ? data.sections[activeIndex - 1].title : '—'}</strong>
+						</span>
 					</button>
-				</div>
-			</div>
-			<details class="snippet">
-				<summary>
-					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-					Show a working curl example
-				</summary>
-				<pre class="code-block"><code>{exampleRequest}</code></pre>
-			</details>
-		</div>
+					<button
+						type="button"
+						class="pager next"
+						disabled={activeIndex === data.sections.length - 1}
+						onclick={() => selectSection(data.sections[activeIndex + 1].id)}
+					>
+						<span>
+							<small>Next</small>
+							<strong>{activeIndex < data.sections.length - 1 ? data.sections[activeIndex + 1].title : '—'}</strong>
+						</span>
+						<Icon name="chevron_right" />
+					</button>
+				</nav>
+						</div>
+					{/if}
 	</div>
-
-	<div class="tabs" role="tablist" aria-label="API sections">
-		{#each data.sections as section, index (section.id)}
-			<button
-				type="button"
-				role="tab"
-				id={`tab-${section.id}`}
-				aria-selected={activeSectionId === section.id}
-				aria-controls={`panel-${section.id}`}
-				tabindex={activeSectionId === section.id ? 0 : -1}
-				class="tab"
-				class:active={activeSectionId === section.id}
-				onclick={() => selectSection(section.id)}
-			>
-				<span class="tab-title">{section.title}</span>
-				<span class="tab-count">{section.endpoints.length}</span>
-			</button>
-		{/each}
-	</div>
-
-	{#if activeSection}
-			<div
-				id={`panel-${activeSection.id}`}
-				role="tabpanel"
-				aria-labelledby={`tab-${activeSection.id}`}
-				class="panel"
-			>
-			<header class="panel-head">
-				<p class="panel-tag">Section {activeIndex + 1} of {data.sections.length}</p>
-				<h2>{activeSection.title}</h2>
-				<p class="panel-tagline">{activeSection.tagline}</p>
-			</header>
-			<div class="endpoints">
-				{#each activeSection.endpoints as endpoint (endpoint.id)}
-					<article class="endpoint">
-						<header class="endpoint-head">
-							<h3>
-								<span class={methodClass(endpoint.method)}>{endpoint.method}</span>
-								<code class="path">{endpoint.path}</code>
-							</h3>
-							<span class="auth-tag" data-level={endpoint.auth}>{authLabel(endpoint.auth)}</span>
-						</header>
-						<p class="summary">{endpoint.summary}</p>
-						<p class="description">{endpoint.description}</p>
-
-						{#if endpoint.requestFields?.length}
-							<h4>Request</h4>
-							<div class="fields">
-								<div class="fields-head">
-									<span>Field</span>
-									<span>Type</span>
-									<span>Notes</span>
-								</div>
-								{#each endpoint.requestFields as field (field.name)}
-									<div class="field-row">
-										<div class="field-name">
-											<code>{field.name}</code>
-											{#if field.required}<span class="req">required</span>{/if}
-										</div>
-										<div class="field-type">
-											{#if field.values && field.values.length}
-												<span class="enum">{field.type}</span>
-												<ul class="enum-values">
-													{#each field.values as v (v)}<li>{v}</li>{/each}
-												</ul>
-											{:else}
-												{field.type}
-											{/if}
-										</div>
-										<div class="field-desc">{field.description}</div>
-									</div>
-								{/each}
-							</div>
-						{/if}
-
-						{#if endpoint.responseExample}
-							<h4>Response</h4>
-							<pre class="code-block"><code>{endpoint.responseExample}</code></pre>
-						{/if}
-
-						{#if endpoint.notes}
-							<p class="notes">{endpoint.notes}</p>
-						{/if}
-					</article>
-				{/each}
-			</div>
-			<nav class="panel-nav" aria-label="Section navigation">
-				<button
-					type="button"
-					class="pager"
-					disabled={activeIndex === 0}
-					onclick={() => selectSection(data.sections[activeIndex - 1].id)}
-				>
-					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-					<span>
-						<small>Previous</small>
-						<strong>{activeIndex > 0 ? data.sections[activeIndex - 1].title : '—'}</strong>
-					</span>
-				</button>
-				<button
-					type="button"
-					class="pager next"
-					disabled={activeIndex === data.sections.length - 1}
-					onclick={() => selectSection(data.sections[activeIndex + 1].id)}
-				>
-					<span>
-						<small>Next</small>
-						<strong>{activeIndex < data.sections.length - 1 ? data.sections[activeIndex + 1].title : '—'}</strong>
-					</span>
-					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-				</button>
-			</nav>
-					</div>
-				{/if}
 </section>
 
 <style>
-	.page {
-		width: min(100%, 980px);
-		margin: 0 auto;
-		padding: var(--space-6);
-	}
-	.page-head {
-		margin-bottom: var(--space-5);
-	}
-	.eyebrow {
-		margin: 0 0 6px;
-		color: var(--accent);
-		font-size: 11px;
-		font-weight: 700;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-	}
-	.page-head h1 {
-		margin: 0;
-		font-size: clamp(26px, 3.2vw, 34px);
-		font-weight: 600;
-		letter-spacing: -0.025em;
-	}
 	.subtitle {
 		max-width: 640px;
 		margin: 6px 0 0;
@@ -309,7 +290,7 @@
 		background: var(--accent-subtle);
 		color: var(--accent);
 	}
-	.intro-icon svg {
+	.intro-icon :global(svg) {
 		width: 22px;
 		height: 22px;
 	}
@@ -365,8 +346,8 @@
 		border-color: var(--border-hover);
 		color: var(--text-primary);
 	}
-	.badge-link svg,
-	.copy-btn svg {
+	.badge-link :global(svg),
+	.copy-btn :global(svg) {
 		width: 13px;
 		height: 13px;
 	}
@@ -400,12 +381,12 @@
 	.snippet summary::-webkit-details-marker {
 		display: none;
 	}
-	.snippet summary svg {
+	.snippet summary :global(svg) {
 		width: 13px;
 		height: 13px;
 		transition: transform var(--transition-fast);
 	}
-	.snippet[open] summary svg {
+	.snippet[open] summary :global(svg) {
 		transform: rotate(180deg);
 	}
 	.snippet summary:hover {
@@ -418,7 +399,7 @@
 		background: var(--bg-primary);
 		color: var(--text-secondary);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: 12px;
 		line-height: 1.65;
 		overflow-x: auto;
 		white-space: pre;
@@ -468,7 +449,7 @@
 		border-radius: 999px;
 		background: color-mix(in srgb, var(--text-secondary) 14%, transparent);
 		color: inherit;
-		font-size: 10px;
+		font-size: 12px;
 		font-weight: 700;
 		text-align: center;
 	}
@@ -487,16 +468,13 @@
 	.panel-tag {
 		margin: 0;
 		color: var(--accent);
-		font-size: 10px;
+		font-size: 12px;
 		font-weight: 700;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
 	}
 	.panel-head h2 {
 		margin: 4px 0 0;
 		font-size: 20px;
 		font-weight: 600;
-		letter-spacing: -0.015em;
 	}
 	.panel-tagline {
 		margin: 4px 0 0;
@@ -535,10 +513,8 @@
 		padding: 3px 8px;
 		border-radius: var(--radius-md);
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: 12px;
 		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 	}
 	.verb.get {
 		background: var(--color-success-bg);
@@ -575,10 +551,8 @@
 		border: 1px solid var(--border);
 		border-radius: 999px;
 		color: var(--text-muted);
-		font-size: 10px;
+		font-size: 12px;
 		font-weight: 600;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 	}
 	.auth-tag[data-level='session'] {
 		color: var(--accent);
@@ -618,10 +592,8 @@
 		margin: var(--space-4) 0 9px;
 		padding-bottom: 6px;
 		color: var(--text-muted);
-		font-size: 10px;
+		font-size: 12px;
 		font-weight: 700;
-		letter-spacing: 0.12em;
-		text-transform: uppercase;
 		border-bottom: 1px solid var(--border);
 	}
 
@@ -639,10 +611,8 @@
 	}
 	.fields-head {
 		color: var(--text-muted);
-		font-size: 10px;
+		font-size: 12px;
 		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		border-bottom: 1px solid var(--border);
 	}
 	.field-row {
@@ -664,10 +634,8 @@
 		border-radius: 999px;
 		background: var(--accent-subtle);
 		color: var(--accent);
-		font-size: 9px;
+		font-size: 12px;
 		font-weight: 700;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
 	}
 	.field-type {
 		color: var(--text-secondary);
@@ -678,7 +646,7 @@
 		border-radius: 4px;
 		background: var(--bg-elevated);
 		color: var(--accent);
-		font-size: 11px;
+		font-size: 12px;
 		font-weight: 600;
 	}
 	.enum-values {
@@ -695,7 +663,7 @@
 		border-radius: var(--radius-full);
 		color: var(--text-secondary);
 		font-family: var(--font-mono);
-		font-size: 10px;
+		font-size: 12px;
 	}
 	.field-desc {
 		color: var(--text-secondary);
@@ -723,7 +691,7 @@
 		cursor: pointer;
 		transition: all var(--transition-fast);
 	}
-	.pager svg {
+	.pager :global(svg) {
 		width: 16px;
 		height: 16px;
 		flex: none;
@@ -735,9 +703,7 @@
 	}
 	.pager small {
 		color: var(--text-muted);
-		font-size: 10px;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		font-size: 12px;
 	}
 	.pager strong {
 		color: var(--text-primary);
@@ -761,9 +727,6 @@
 	}
 
 	@media (max-width: 720px) {
-		.page {
-			padding: var(--space-4);
-		}
 		.intro {
 			grid-template-columns: 1fr;
 			padding: var(--space-4);
@@ -795,5 +758,45 @@
 		.endpoint {
 			padding: var(--space-3);
 		}
+	}
+
+	.badge-link,
+	.copy-btn {
+		min-height: 36px;
+		border-radius: var(--radius-full);
+		padding: 0 var(--space-4);
+	}
+	.intro,
+	.endpoint {
+		border-color: var(--md-outline-variant);
+	}
+	.tabs {
+		flex-wrap: nowrap;
+		gap: 0;
+		padding: 0;
+		overflow-x: auto;
+		border: 0;
+		border-bottom: 1px solid var(--md-outline-variant);
+		border-radius: 0;
+		background: transparent;
+	}
+	.tab {
+		min-height: 48px;
+		border-bottom: 3px solid transparent;
+		border-radius: 0;
+		font-size: 14px;
+	}
+	.tab.active {
+		border-bottom-color: var(--md-primary);
+		background: transparent;
+		color: var(--md-primary);
+		box-shadow: none;
+	}
+	.tab.active .tab-count {
+		background: var(--md-secondary-container);
+		color: var(--md-on-secondary-container);
+	}
+	.code-block {
+		background: var(--md-surface-container);
 	}
 </style>

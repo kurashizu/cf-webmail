@@ -1,7 +1,7 @@
 import type { RequestHandler } from './$types';
 import { error, json } from '@sveltejs/kit';
 
-const ALLOWED_FOLDERS = new Set(['INBOX', 'Sent', 'Drafts', 'Trash', 'Junk']);
+const ALLOWED_FOLDERS = new Set(['INBOX', 'Sent', 'Drafts', 'Trash']);
 const ALLOWED_ACTIONS = new Set(['read', 'unread', 'star', 'unstar', 'move']);
 
 export const POST: RequestHandler = async ({ locals, platform, request }) => {

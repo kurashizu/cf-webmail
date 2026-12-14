@@ -5,9 +5,9 @@
 	"start_url": "/inbox",
 	"scope": "/",
 	"display": "standalone",
-	"orientation": "portrait-primary",
-	"background_color": "#0d1116",
-	"theme_color": "#7eb3a0",
+	"orientation": "any",
+	"background_color": "#0f1512",
+	"theme_color": "#0f1512",
 	"categories": ["productivity", "communication"],
 	"lang": "en",
 	"icons": [

@@ -145,7 +145,7 @@
 	.brand { display: inline-flex; align-items: center; gap: var(--space-3); color: var(--text-primary); }
 	.brand:hover { color: var(--text-primary); }
 	.brand-mark { width: 32px; height: 32px; border-radius: var(--radius-sm); object-fit: cover; border: 1px solid var(--accent-ring); }
-	.brand-name { font-size: 14px; font-weight: 700; letter-spacing: -0.01em; }
+	.brand-name { font-size: 14px; font-weight: 700; }
 	.back { font-size: 12px; font-weight: 600; color: var(--text-secondary); }
 	.back:hover { color: var(--accent); }
 
@@ -157,7 +157,7 @@
 		font-size: 14px;
 		line-height: 1.7;
 	}
-	h1 { margin: 0 0 var(--space-2); font-size: 26px; font-weight: 700; color: var(--text-primary); letter-spacing: -0.01em; }
+	h1 { margin: 0 0 var(--space-2); font-size: 26px; font-weight: 700; color: var(--text-primary); }
 	.updated { margin: 0 0 var(--space-8); font-size: 12px; color: var(--text-secondary); }
 	h2 { margin: var(--space-8) 0 var(--space-3); font-size: 16px; font-weight: 700; color: var(--text-primary); }
 	p { margin: 0 0 var(--space-4); }
@@ -166,5 +166,18 @@
 
 	@media (max-width: 600px) {
 		header, article { padding-left: var(--space-4); padding-right: var(--space-4); }
+	}
+
+	.page {
+		padding-top: env(safe-area-inset-top, 0px);
+		padding-bottom: env(safe-area-inset-bottom, 0px);
+		width: 100%;
+	}
+	.brand-mark {
+		border: 0;
+	}
+	h1 {
+		font-weight: 400;
+		font-size: 28px;
 	}
 </style>

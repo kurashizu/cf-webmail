@@ -1,4 +1,6 @@
 <script lang="ts">
+	import Icon from '$lib/components/Icon.svelte';
+	import { confirmDialog } from '$lib/confirm';
 	import { onMount } from 'svelte';
 	import { t, type Locale } from '$lib/i18n';
 	let { data } = $props();
@@ -264,7 +266,13 @@
 	}
 
 	async function deleteInvite(invite: any) {
-		if (!confirm('Revoke and delete this invitation?')) return;
+		const confirmed = await confirmDialog({
+			title: 'Revoke and delete this invitation?',
+			confirmLabel: tt('admin.users.revokeButton'),
+			cancelLabel: tt('common.cancel'),
+			danger: true
+		});
+		if (!confirmed) return;
 		busy = invite.code_hash;
 		busyLabel = 'Revoking invitation…';
 		try {
@@ -340,352 +348,341 @@
 	<title>{tt('admin.users.title')} · {tt('common.brandName')}</title>
 </svelte:head>
 
-<section class="page">
-	<header class="page-head">
-		<div>
-			<p class="eyebrow">{tt('common.brandName')}</p>
-			<h1>{tt('admin.users.title')}</h1>
-			<p class="subtitle">{tt('admin.users.subtitle')}</p>
-		</div>
-		<div class="head-actions">
-			<a class="btn btn-ghost" href="/admin/audit">Audit log</a>
-			<a class="btn btn-ghost" href="/settings">{tt('common.back')}</a>
-		</div>
+<section class="mail-page">
+	<header class="list-toolbar">
+		<a class="back icon-btn" href="/settings" aria-label={tt('common.back')} title={tt('common.back')}>
+			<Icon name="arrow_back" size={22} />
+		</a>
+		<h1>{tt('admin.users.title')}</h1>
+		<span class="spacer"></span>
+		<a class="btn btn-text" href="/admin/audit">Audit log</a>
 	</header>
 
-	<div class="stats">
-		<div class="stat card">
-			<span>{tt('admin.users.stats.users')}</span>
-			<strong>{stats.users}</strong>
-		</div>
-		<div class="stat card">
-			<span>{tt('admin.users.stats.active')}</span>
-			<strong>{stats.active}</strong>
-		</div>
-		<div class="stat card">
-			<span>{tt('admin.users.stats.unread')}</span>
-			<strong>{stats.unread}</strong>
-		</div>
-		<div class="stat card">
-			<span>{tt('admin.users.stats.invites')}</span>
-			<strong>{stats.invites}</strong>
-		</div>
-	</div>
+	<div class="page-body">
+		<p class="page-intro">{tt('admin.users.subtitle')}</p>
 
-	{#if message}
-		<div class="notice {message.kind}" role="status">
-			{message.text}
-			<button aria-label={tt('common.dismiss')} onclick={() => (message = null)}>×</button>
+		<div class="stats">
+			<div class="stat card">
+				<span>{tt('admin.users.stats.users')}</span>
+				<strong>{stats.users}</strong>
+			</div>
+			<div class="stat card">
+				<span>{tt('admin.users.stats.active')}</span>
+				<strong>{stats.active}</strong>
+			</div>
+			<div class="stat card">
+				<span>{tt('admin.users.stats.unread')}</span>
+				<strong>{stats.unread}</strong>
+			</div>
+			<div class="stat card">
+				<span>{tt('admin.users.stats.invites')}</span>
+				<strong>{stats.invites}</strong>
+			</div>
 		</div>
-	{/if}
 
-	<div class="control card">
-		<div class="tabs">
-			<button class:active={tab === 'users'} onclick={() => switchTab('users')}>
-				{tt('admin.users.tabUsers')}<span>{users.length}</span>
-			</button>
-			<button class:active={tab === 'invites'} onclick={() => switchTab('invites')}>
-				{tt('admin.users.tabInvites')}<span>{stats.invites}</span>
-			</button>
-			<button class:active={tab === 'pending'} onclick={() => switchTab('pending')}>
-				{tt('admin.users.tabPending')}<span>{stats.pending}</span>
-			</button>
+		{#if message}
+			<div class="notice {message.kind}" role="status">
+				{message.text}
+				<button aria-label={tt('common.dismiss')} onclick={() => (message = null)}><Icon name="close" /></button>
+			</div>
+		{/if}
+
+		<div class="control card">
+			<div class="tabs">
+				<button class:active={tab === 'users'} onclick={() => switchTab('users')}>
+					{tt('admin.users.tabUsers')}<span>{users.length}</span>
+				</button>
+				<button class:active={tab === 'invites'} onclick={() => switchTab('invites')}>
+					{tt('admin.users.tabInvites')}<span>{stats.invites}</span>
+				</button>
+				<button class:active={tab === 'pending'} onclick={() => switchTab('pending')}>
+					{tt('admin.users.tabPending')}<span>{stats.pending}</span>
+				</button>
+			</div>
+			<div class="tools">
+				<label class="search">
+					<Icon name="search" />
+					<input
+						bind:value={query}
+						placeholder={tab === 'users'
+							? tt('admin.users.searchUsers')
+							: tab === 'invites'
+								? tt('admin.users.searchInvites')
+								: tt('admin.users.searchPending')}
+					/>
+				</label>
+				{#if tab !== 'pending'}
+					<select bind:value={status}>
+						{#if tab === 'users'}
+							<option value="all">{tt('admin.users.filterAll')}</option>
+							<option value="active">{tt('admin.users.filterActive')}</option>
+							<option value="disabled">{tt('admin.users.filterDisabled')}</option>
+							<option value="admin">{tt('admin.users.filterAdmin')}</option>
+							<option value="user">{tt('admin.users.filterMember')}</option>
+						{:else}
+							<option value="all">{tt('admin.users.filterAll')}</option>
+							<option value="active">{tt('admin.users.filterActive')}</option>
+							<option value="used">{tt('admin.users.filterUsed')}</option>
+							<option value="expired">{tt('admin.users.filterExpired')}</option>
+						{/if}
+					</select>
+				{/if}
+				{#if tab === 'invites'}
+					<button class="btn btn-primary" onclick={() => (modal = 'invite')}>
+						<Icon name="add" />
+						{tt('admin.users.actionInviting')}
+					</button>
+				{/if}
+			</div>
 		</div>
-		<div class="tools">
-			<label class="search">
-				<svg viewBox="0 0 24 24" fill="none"
-					><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.7" />
-					<path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"
-					/></svg
-				>
-				<input
-					bind:value={query}
-					placeholder={tab === 'users'
-						? tt('admin.users.searchUsers')
-						: tab === 'invites'
-							? tt('admin.users.searchInvites')
-							: tt('admin.users.searchPending')}
-				/>
-			</label>
-			{#if tab !== 'pending'}
-				<select bind:value={status}>
-					{#if tab === 'users'}
-						<option value="all">{tt('admin.users.filterAll')}</option>
-						<option value="active">{tt('admin.users.filterActive')}</option>
-						<option value="disabled">{tt('admin.users.filterDisabled')}</option>
-						<option value="admin">{tt('admin.users.filterAdmin')}</option>
-						<option value="user">{tt('admin.users.filterMember')}</option>
-					{:else}
-						<option value="all">{tt('admin.users.filterAll')}</option>
-						<option value="active">{tt('admin.users.filterActive')}</option>
-						<option value="used">{tt('admin.users.filterUsed')}</option>
-						<option value="expired">{tt('admin.users.filterExpired')}</option>
-					{/if}
-				</select>
-			{/if}
-			{#if tab === 'invites'}
-				<button class="btn btn-primary" onclick={() => (modal = 'invite')}>
-					<svg viewBox="0 0 24 24" fill="none"
-						><path
-							d="M12 5v14M5 12h14"
-							stroke="currentColor"
-							stroke-width="2"
-							stroke-linecap="round"
-						/></svg
+
+		{#if generated}
+			<div class="generated card">
+				<div>
+					<span>{tt('admin.users.invite.codeHeading')}</span>
+					<code>{generated.code}</code>
+					<small
+						>{generated.local_part
+							? tt('admin.users.reservedFor', { local: generated.local_part, domain: 'krsz.in' })
+							: tt('admin.users.recipientChooses')}</small
 					>
-					{tt('admin.users.actionInviting')}
-				</button>
-			{/if}
-		</div>
-	</div>
+				</div>
+				<div>
+					<button class="btn btn-primary" onclick={() => copy(generated.code, 'code')}>
+						{copied === 'code' ? tt('common.copied') : tt('admin.users.invite.copyCode')}
+					</button>
+					<button
+						class="btn btn-ghost"
+						onclick={() => copy(`${location.origin}/register?invite=${generated.code}`, 'link')}
+					>
+						{copied === 'link' ? tt('common.copied') : tt('admin.users.invite.copyLink')}
+					</button>
+					<button class="icon-btn" aria-label={tt('common.dismiss')} onclick={() => (generated = null)}
+						><Icon name="close" /></button>
+				</div>
+			</div>
+		{/if}
 
-	{#if generated}
-		<div class="generated card">
-			<div>
-				<span>{tt('admin.users.invite.codeHeading')}</span>
-				<code>{generated.code}</code>
-				<small
-					>{generated.local_part
-						? tt('admin.users.reservedFor', { local: generated.local_part, domain: 'krsz.in' })
-						: tt('admin.users.recipientChooses')}</small
-				>
-			</div>
-			<div>
-				<button class="btn btn-primary" onclick={() => copy(generated.code, 'code')}>
-					{copied === 'code' ? tt('common.copied') : tt('admin.users.invite.copyCode')}
-				</button>
-				<button
-					class="btn btn-ghost"
-					onclick={() => copy(`${location.origin}/register?invite=${generated.code}`, 'link')}
-				>
-					{copied === 'link' ? tt('common.copied') : tt('admin.users.invite.copyLink')}
-				</button>
-				<button class="icon-btn" aria-label={tt('common.dismiss')} onclick={() => (generated = null)}
-					>×</button
-				>
-			</div>
-		</div>
-	{/if}
-
-	{#if loading}
-		<div class="loading">{tt('common.loading')}</div>
-	{:else if tab === 'users'}
-		<div class="table-card card">
-			<div class="table-wrap">
-				<table>
-					<thead>
-						<tr>
-							<th>{tt('admin.users.colUser')}</th>
-							<th>{tt('admin.users.colRole')}</th>
-							<th>{tt('admin.users.colMailbox')}</th>
-							<th>{tt('admin.users.colStorage')}</th>
-							<th>{tt('admin.users.colLastMail')}</th>
-							<th>{tt('admin.users.colStatus')}</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each filteredUsers as user (user.id)}
-							<tr class:disabled={user.disabled}>
-								<td>
-									<strong>{user.display_name || user.local_part}</strong>
-									<span>{user.email}</span>
-								</td>
-								<td>
-									<span class="badge role"
-										>{user.role === 'admin'
-											? tt('admin.users.roleAdmin')
-											: tt('admin.users.roleUser')}</span
-									>
-								</td>
-								<td>
-									{tt('admin.users.messagesBadge', { count: user.message_count || 0 })}
-									<br />
-									<small>{tt('admin.users.unreadBadge', { count: user.unread_count || 0 })}</small>
-								</td>
-								<td>{formatBytes(Number(user.storage_used_bytes || 0))}</td>
-								<td
-									>{user.last_message_at
-										? new Date(user.last_message_at).toLocaleDateString()
-										: tt('admin.users.lastMailNever')}</td
-								>
-								<td>
-									<span class="badge" class:off={user.disabled} class:active={!user.disabled}
-										>{user.disabled
-											? tt('admin.users.statusDisabled')
-											: tt('admin.users.statusActive')}</span
-									>
-								</td>
-								<td>
-									<button class="btn btn-ghost" onclick={() => openUser(user)}
-										>{user.id === data.user.accountId
-											? tt('admin.users.openUserSelf')
-											: tt('admin.users.openUser')}</button
-									>
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
-			</div>
-			{#if !filteredUsers.length}
-				<div class="empty">{tt('admin.users.emptyUsers')}</div>
-			{/if}
-		</div>
-	{:else if tab === 'invites'}
-		<div class="table-card card">
-			<div class="table-wrap">
-				<table>
-					<thead>
-						<tr>
-							<th>{tt('admin.users.colInvitation')}</th>
-							<th>{tt('admin.users.colCreated')}</th>
-							<th>{tt('admin.users.colExpires')}</th>
-							<th>{tt('admin.users.colUsedBy')}</th>
-							<th>{tt('admin.users.colStatus')}</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each filteredInvites as invite (invite.code_hash)}
-							{@const inviteStatus = invite.consumed_at
-								? 'used'
-								: invite.expires_at && invite.expires_at < Date.now()
-									? 'expired'
-									: 'active'}
+		{#if loading}
+			<div class="loading">{tt('common.loading')}</div>
+		{:else if tab === 'users'}
+			<div class="table-card card">
+				<div class="table-wrap">
+					<table>
+						<thead>
 							<tr>
-								<td>
-									<strong
-										>{invite.local_part
-											? `${invite.local_part}@krsz.in`
-											: tt('admin.users.anyAddress')}</strong
+								<th>{tt('admin.users.colUser')}</th>
+								<th>{tt('admin.users.colRole')}</th>
+								<th>{tt('admin.users.colMailbox')}</th>
+								<th>{tt('admin.users.colStorage')}</th>
+								<th>{tt('admin.users.colLastMail')}</th>
+								<th>{tt('admin.users.colStatus')}</th>
+								<th></th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each filteredUsers as user (user.id)}
+								<tr class:disabled={user.disabled}>
+									<td>
+										<strong>{user.display_name || user.local_part}</strong>
+										<span>{user.email}</span>
+									</td>
+									<td>
+										<span class="badge role"
+											>{user.role === 'admin'
+												? tt('admin.users.roleAdmin')
+												: tt('admin.users.roleUser')}</span
+										>
+									</td>
+									<td>
+										{tt('admin.users.messagesBadge', { count: user.message_count || 0 })}
+										<br />
+										<small>{tt('admin.users.unreadBadge', { count: user.unread_count || 0 })}</small>
+									</td>
+									<td>{formatBytes(Number(user.storage_used_bytes || 0))}</td>
+									<td
+										>{user.last_message_at
+											? new Date(user.last_message_at).toLocaleDateString()
+											: tt('admin.users.lastMailNever')}</td
 									>
-									<span>{invite.notes || tt('admin.users.notesNone')}</span>
-								</td>
-								<td>
-									{new Date(invite.created_at).toLocaleString()}<br />
-									<small
-										>{tt('admin.users.createdBy', {
-											email: invite.created_by_email || tt('admin.users.createdByAdmin')
-										})}</small
-									>
-								</td>
-								<td
-									>{invite.expires_at
-										? new Date(invite.expires_at).toLocaleString()
-										: tt('admin.users.lastMailNever')}</td
-								>
-								<td>{invite.consumed_by_email || '—'}</td>
-								<td>
-									<span class="badge {inviteStatus}"
-										>{inviteStatus === 'used'
-											? tt('admin.users.statusUsed')
-											: inviteStatus === 'expired'
-												? tt('admin.users.statusExpired')
+									<td>
+										<span class="badge" class:off={user.disabled} class:active={!user.disabled}
+											>{user.disabled
+												? tt('admin.users.statusDisabled')
 												: tt('admin.users.statusActive')}</span
-									>
-								</td>
-								<td>
-									{#if !invite.consumed_at}
-										<button
-											class="btn danger"
-											disabled={busy === invite.code_hash}
-											onclick={() => deleteInvite(invite)}
-											>{inviteStatus === 'active'
-												? tt('admin.users.revokeButton')
-												: tt('admin.users.deleteInviteButton')}</button
 										>
-									{:else}
-										<span class="muted">{tt('admin.users.statusRetained')}</span>
-									{/if}
-								</td>
-							</tr>
-						{/each}
-					</tbody>
-				</table>
+									</td>
+									<td>
+										<button class="btn btn-ghost" onclick={() => openUser(user)}
+											>{user.id === data.user.accountId
+												? tt('admin.users.openUserSelf')
+												: tt('admin.users.openUser')}</button
+										>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				{#if !filteredUsers.length}
+					<div class="empty">{tt('admin.users.emptyUsers')}</div>
+				{/if}
 			</div>
-			{#if !filteredInvites.length}
-				<div class="empty">{tt('admin.users.emptyInvites')}</div>
-			{/if}
-		</div>
-	{:else}
-		<div class="table-card card">
-			<div class="table-wrap">
-				<table>
-					<thead>
-						<tr>
-							<th>{tt('admin.users.colUser')}</th>
-							<th>{tt('admin.users.colCreated')}</th>
-							<th>{tt('admin.users.colVia')}</th>
-							<th>{tt('admin.users.colReview')}</th>
-							<th></th>
-						</tr>
-					</thead>
-					<tbody>
-						{#each filteredPending as user (user.id)}
-							{@const meta = user.registration_meta}
-							{@const s = meta?.signals}
+		{:else if tab === 'invites'}
+			<div class="table-card card">
+				<div class="table-wrap">
+					<table>
+						<thead>
 							<tr>
-								<td>
-									<strong>{user.display_name || user.local_part}</strong>
-									<span>{user.email}</span>
-								</td>
-								<td>{new Date(user.created_at).toLocaleString()}</td>
-								<td>
-									<span class="badge role">{tt('admin.users.viaOpen')}</span>
-									<small>{user.registration_ip || '—'}</small>
-								</td>
-								<td class="review-cell">
-									{#if meta}
-										<span
-											class="badge verdict"
-											class:allow={meta.verdict === 'allow'}
-											class:review={meta.verdict === 'review'}
-											class:block={meta.verdict === 'block'}
-											>{meta.verdict}</span
-										>
-										<p class="review-reason">{meta.reason}</p>
-										{#if meta.errorDetail}
-											<p class="review-error">{tt('admin.users.reviewErrorPrefix')} {meta.errorDetail}</p>
-										{/if}
-										{#if s}
-											<p class="review-signals">
-												{#if s.country}{s.country}{s.region ? `, ${s.region}` : ''}{s.city ? ` (${s.city})` : ''} ·{/if}
-												{#if s.asOrganization}{s.asOrganization}{s.asn ? ` (AS${s.asn})` : ''} ·{/if}
-												{tt('admin.users.reviewIpReuse', { count: s.ipRegistrationsLast7d ?? 0 })}
-											</p>
-										{/if}
-									{:else}
-										<span class="muted">{tt('admin.users.reviewUnavailable')}</span>
-									{/if}
-									<p class="note-cell">{user.registration_note || tt('admin.users.noteNone')}</p>
-								</td>
-								<td>
-									<div class="row-actions">
-										<button
-											class="btn btn-primary"
-											disabled={busy === user.id}
-											onclick={() => pendingAction(user, 'approve_registration')}
-											>{tt('admin.users.approveButton')}</button
-										>
-										<button
-											class="btn danger"
-											disabled={busy === user.id}
-											onclick={() => pendingAction(user, 'reject_registration')}
-											>{tt('admin.users.rejectButton')}</button
-										>
-									</div>
-								</td>
+								<th>{tt('admin.users.colInvitation')}</th>
+								<th>{tt('admin.users.colCreated')}</th>
+								<th>{tt('admin.users.colExpires')}</th>
+								<th>{tt('admin.users.colUsedBy')}</th>
+								<th>{tt('admin.users.colStatus')}</th>
+								<th></th>
 							</tr>
-						{/each}
-					</tbody>
-				</table>
+						</thead>
+						<tbody>
+							{#each filteredInvites as invite (invite.code_hash)}
+								{@const inviteStatus = invite.consumed_at
+									? 'used'
+									: invite.expires_at && invite.expires_at < Date.now()
+										? 'expired'
+										: 'active'}
+								<tr>
+									<td>
+										<strong
+											>{invite.local_part
+												? `${invite.local_part}@krsz.in`
+												: tt('admin.users.anyAddress')}</strong
+										>
+										<span>{invite.notes || tt('admin.users.notesNone')}</span>
+									</td>
+									<td>
+										{new Date(invite.created_at).toLocaleString()}<br />
+										<small
+											>{tt('admin.users.createdBy', {
+												email: invite.created_by_email || tt('admin.users.createdByAdmin')
+											})}</small
+										>
+									</td>
+									<td
+										>{invite.expires_at
+											? new Date(invite.expires_at).toLocaleString()
+											: tt('admin.users.lastMailNever')}</td
+									>
+									<td>{invite.consumed_by_email || '—'}</td>
+									<td>
+										<span class="badge {inviteStatus}"
+											>{inviteStatus === 'used'
+												? tt('admin.users.statusUsed')
+												: inviteStatus === 'expired'
+													? tt('admin.users.statusExpired')
+													: tt('admin.users.statusActive')}</span
+										>
+									</td>
+									<td>
+										{#if !invite.consumed_at}
+											<button
+												class="btn danger"
+												disabled={busy === invite.code_hash}
+												onclick={() => deleteInvite(invite)}
+												>{inviteStatus === 'active'
+													? tt('admin.users.revokeButton')
+													: tt('admin.users.deleteInviteButton')}</button
+											>
+										{:else}
+											<span class="muted">{tt('admin.users.statusRetained')}</span>
+										{/if}
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				{#if !filteredInvites.length}
+					<div class="empty">{tt('admin.users.emptyInvites')}</div>
+				{/if}
 			</div>
-			{#if !filteredPending.length}
-				<div class="empty">{tt('admin.users.emptyPending')}</div>
-			{/if}
-		</div>
-	{/if}
+		{:else}
+			<div class="table-card card">
+				<div class="table-wrap">
+					<table>
+						<thead>
+							<tr>
+								<th>{tt('admin.users.colUser')}</th>
+								<th>{tt('admin.users.colCreated')}</th>
+								<th>{tt('admin.users.colVia')}</th>
+								<th>{tt('admin.users.colReview')}</th>
+								<th></th>
+							</tr>
+						</thead>
+						<tbody>
+							{#each filteredPending as user (user.id)}
+								{@const meta = user.registration_meta}
+								{@const s = meta?.signals}
+								<tr>
+									<td>
+										<strong>{user.display_name || user.local_part}</strong>
+										<span>{user.email}</span>
+									</td>
+									<td>{new Date(user.created_at).toLocaleString()}</td>
+									<td>
+										<span class="badge role">{tt('admin.users.viaOpen')}</span>
+										<small>{user.registration_ip || '—'}</small>
+									</td>
+									<td class="review-cell">
+										{#if meta}
+											<span
+												class="badge verdict"
+												class:allow={meta.verdict === 'allow'}
+												class:review={meta.verdict === 'review'}
+												class:block={meta.verdict === 'block'}
+												>{meta.verdict}</span
+											>
+											<p class="review-reason">{meta.reason}</p>
+											{#if meta.errorDetail}
+												<p class="review-error">{tt('admin.users.reviewErrorPrefix')} {meta.errorDetail}</p>
+											{/if}
+											{#if s}
+												<p class="review-signals">
+													{#if s.country}{s.country}{s.region ? `, ${s.region}` : ''}{s.city ? ` (${s.city})` : ''} ·{/if}
+													{#if s.asOrganization}{s.asOrganization}{s.asn ? ` (AS${s.asn})` : ''} ·{/if}
+													{tt('admin.users.reviewIpReuse', { count: s.ipRegistrationsLast7d ?? 0 })}
+												</p>
+											{/if}
+										{:else}
+											<span class="muted">{tt('admin.users.reviewUnavailable')}</span>
+										{/if}
+										<p class="note-cell">{user.registration_note || tt('admin.users.noteNone')}</p>
+									</td>
+									<td>
+										<div class="row-actions">
+											<button
+												class="btn btn-primary"
+												disabled={busy === user.id}
+												onclick={() => pendingAction(user, 'approve_registration')}
+												>{tt('admin.users.approveButton')}</button
+											>
+											<button
+												class="btn danger"
+												disabled={busy === user.id}
+												onclick={() => pendingAction(user, 'reject_registration')}
+												>{tt('admin.users.rejectButton')}</button
+											>
+										</div>
+									</td>
+								</tr>
+							{/each}
+						</tbody>
+					</table>
+				</div>
+				{#if !filteredPending.length}
+					<div class="empty">{tt('admin.users.emptyPending')}</div>
+				{/if}
+			</div>
+		{/if}
+	</div>
 </section>
 
 {#if selected}
@@ -700,7 +697,7 @@
 					<span>Mailbox account</span>
 					<h2>{selected.email}</h2>
 				</div>
-				<button class="icon-btn" onclick={closePanel} aria-label="Close">×</button>
+				<button class="icon-btn" onclick={closePanel} aria-label="Close"><Icon name="close" /></button>
 			</header>
 			<div class="panel-body">
 				<div class="identity">
@@ -737,14 +734,14 @@
 
 				<section>
 					<h3>Account details</h3>
-					<label
-						>Display name<input
+					<label class="field"
+						><span>Display name</span><input
 							bind:value={selected.display_name}
 							maxlength="80"
 						/></label
 					>
-					<label
-						>Role<select
+					<label class="field"
+						><span>Role</span><select
 							bind:value={selected.role}
 							disabled={selected.id === data.user.accountId}
 							><option value="user">Member</option>
@@ -763,24 +760,24 @@
 
 				<section>
 					<h3>Storage</h3>
-					<label
-						>Storage quota (MB, 0 = unlimited)<input
+					<label class="field"
+						><span>Storage quota (MB, 0 = unlimited)</span><input
 							type="number"
 							min="0"
 							step="1"
 							bind:value={quotaMb}
 						/></label
 					>
-					<label
-						>Message quota (0 = unlimited)<input
+					<label class="field"
+						><span>Message quota (0 = unlimited)</span><input
 							type="number"
 							min="0"
 							step="1"
 							bind:value={quotaMessages}
 						/></label
 					>
-					<label
-						>Daily send quota (external emails via Resend, 0 = unlimited)<input
+					<label class="field"
+						><span>Daily send quota (external emails via Resend, 0 = unlimited)</span><input
 							type="number"
 							min="0"
 							step="1"
@@ -797,8 +794,8 @@
 						>Save quota</button
 					>
 
-					<label
-						>Storage backend<select
+					<label class="field"
+						><span>Storage backend</span><select
 							value={selected.storage_backend || 'r2'}
 							onchange={(e) => setStorageBackend((e.target as HTMLSelectElement).value)}
 							disabled={busy === selected.id}
@@ -878,28 +875,27 @@
 							? 'Reset password'
 							: 'Delete account'}
 				</h2>
-				<button class="icon-btn" onclick={() => (modal = null)}>×</button>
+				<button class="icon-btn" onclick={() => (modal = null)}><Icon name="close" /></button>
 			</header>
 
 			{#if modal === 'invite'}
 				<p>Create a single-use invitation. You can optionally reserve a mailbox address.</p>
-				<label
-					>Reserved address (optional)
-					<div class="address">
+				<label class="field"
+					><span>Reserved address (optional)</span><div class="address">
 						<input bind:value={inviteLocalPart} placeholder="username" />
 						<span>@krsz.in</span>
 					</div></label
 				>
-				<label
-					>Expires<select bind:value={inviteExpiry}
+				<label class="field"
+					><span>Expires</span><select bind:value={inviteExpiry}
 						><option value="24">24 hours</option>
 						<option value="168">7 days</option>
 						<option value="720">30 days</option>
 						<option value="">Never</option></select
 					></label
 				>
-				<label
-					>Internal notes (optional)<textarea
+				<label class="field"
+					><span>Internal notes (optional)</span><textarea
 						bind:value={inviteNotes}
 						maxlength="240"
 						placeholder="Who this invitation is for"
@@ -918,8 +914,8 @@
 					Set a temporary password for <strong>{selected?.email}</strong>. Their current session
 					will be revoked.
 				</p>
-				<label
-					>Temporary password<input
+				<label class="field"
+					><span>Temporary password</span><input
 						type="password"
 						bind:value={newPassword}
 						minlength="6"
@@ -944,8 +940,8 @@
 					This permanently deletes <strong>{selected?.email}</strong> and all mailbox content.
 					This cannot be undone.
 				</p>
-				<label
-					>Type the full email address to confirm<input
+				<label class="field"
+					><span>Type the full email address to confirm</span><input
 						bind:value={deleteConfirmation}
 						placeholder={selected?.email}
 					/></label
@@ -966,16 +962,7 @@
 <style>
 	/* Admin-only page chrome: stats grid, tabs, tables, drawer + modal overlays. */
 
-	.page-head {
-		align-items: end;
-		gap: 16px;
-		margin-bottom: 20px;
-	}
 
-	.head-actions {
-		display: flex;
-		gap: var(--space-2);
-	}
 
 	.stats {
 		display: grid;
@@ -990,9 +977,7 @@
 	.metrics span {
 		display: block;
 		color: var(--text-muted);
-		font-size: 10px;
-		letter-spacing: 0.06em;
-		text-transform: uppercase;
+		font-size: 12px;
 	}
 	.stat strong {
 		display: block;
@@ -1040,18 +1025,6 @@
 		display: flex;
 		align-self: stretch;
 	}
-	.tabs button {
-		padding: 0 15px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background: transparent;
-		color: var(--text-muted);
-		font-size: 12px;
-	}
-	.tabs button.active {
-		background: var(--bg-elevated);
-		color: var(--text-primary);
-	}
 	.tabs span {
 		margin-left: 4px;
 		color: var(--accent);
@@ -1070,8 +1043,8 @@
 		border: 1px solid var(--border);
 		border-radius: var(--radius-md);
 	}
-	.search svg,
-	.btn svg {
+	.search :global(svg),
+	.btn :global(svg) {
 		width: 16px;
 	}
 	.search input {
@@ -1099,9 +1072,7 @@
 	}
 	.generated span {
 		color: var(--accent);
-		font-size: 10px;
-		text-transform: uppercase;
-		letter-spacing: 0.08em;
+		font-size: 12px;
 	}
 	.generated code {
 		font-size: 17px;
@@ -1149,9 +1120,7 @@
 	}
 	th {
 		color: var(--text-secondary);
-		font-size: 9px;
-		letter-spacing: 0.07em;
-		text-transform: uppercase;
+		font-size: 12px;
 	}
 	td:first-child {
 		min-width: 210px;
@@ -1189,14 +1158,14 @@
 	}
 	.review-error {
 		margin: var(--space-1) 0 0;
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--color-danger-bright);
 		line-height: 1.5;
 		font-family: var(--font-mono);
 	}
 	.review-signals {
 		margin: var(--space-1) 0 0;
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--text-muted);
 		font-family: var(--font-mono);
 	}
@@ -1226,10 +1195,8 @@
 		width: max-content;
 		padding: 3px 8px;
 		border-radius: var(--radius-full);
-		font-size: 9px;
+		font-size: 12px;
 		font-weight: 700;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
 	}
 	.badge.active {
 		background: var(--color-success-bg);
@@ -1251,15 +1218,6 @@
 
 	.muted {
 		color: var(--text-muted);
-	}
-	.icon-btn {
-		width: 32px;
-		height: 32px;
-		border: 0;
-		border-radius: var(--radius-md);
-		background: var(--bg-elevated);
-		color: var(--text-muted);
-		font-size: 20px;
 	}
 
 	/* Drawer + modal overlays — z-index tuned to sit below the topbar but
@@ -1301,8 +1259,7 @@
 	}
 	.panel header span {
 		color: var(--accent);
-		font-size: 10px;
-		text-transform: uppercase;
+		font-size: 12px;
 	}
 	.panel h2,
 	.modal h2 {
@@ -1322,16 +1279,6 @@
 		align-items: center;
 		gap: var(--space-3);
 	}
-	.avatar {
-		width: 46px;
-		height: 46px;
-		display: grid;
-		place-items: center;
-		border-radius: var(--radius-md);
-		background: var(--accent-subtle);
-		color: var(--accent);
-		font-weight: 700;
-	}
 	.identity strong,
 	.identity span {
 		display: block;
@@ -1339,7 +1286,7 @@
 	.identity > div span {
 		margin-top: 3px;
 		color: var(--text-secondary);
-		font-size: 10px;
+		font-size: 12px;
 	}
 
 	.metrics {
@@ -1378,7 +1325,7 @@
 		display: grid;
 		gap: 6px;
 		color: var(--text-secondary);
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.panel input,
 	.panel select,
@@ -1393,7 +1340,7 @@
 	.modal small {
 		margin: 0;
 		color: var(--text-secondary);
-		font-size: 11px;
+		font-size: 12px;
 		line-height: 1.55;
 	}
 	.action-row {
@@ -1408,6 +1355,10 @@
 		padding-top: 0;
 		border: 0;
 	}
+	.action-row .btn {
+		flex: none;
+		white-space: nowrap;
+	}
 	.action-row strong,
 	.action-row span {
 		display: block;
@@ -1418,7 +1369,7 @@
 	.action-row span {
 		margin-top: 3px;
 		color: var(--text-secondary);
-		font-size: 10px;
+		font-size: 12px;
 	}
 	.danger-zone {
 		border-color: var(--color-danger-border) !important;
@@ -1428,7 +1379,7 @@
 		border-radius: var(--radius-md);
 		background: var(--accent-subtle);
 		color: var(--text-secondary);
-		font-size: 11px;
+		font-size: 12px;
 	}
 
 	.modal-backdrop {
@@ -1512,13 +1463,6 @@
 	}
 
 	@media (max-width: 760px) {
-		.page {
-			padding: 14px 10px calc(72px + 14px + env(safe-area-inset-bottom, 0px));
-		}
-		.page-head {
-			align-items: flex-start;
-			flex-direction: column;
-		}
 		.stats {
 			gap: 7px;
 		}
@@ -1558,6 +1502,108 @@
 		.panel {
 			width: 100%;
 			border-left: 0;
+		}
+	}
+
+	.control {
+		flex-wrap: wrap;
+		padding: 0 0 var(--space-3);
+		border: 0;
+		border-radius: 0;
+	}
+	.tabs {
+		flex: 1 0 100%;
+		overflow-x: auto;
+		border-bottom: 1px solid var(--md-outline-variant);
+	}
+	.tabs button {
+		min-height: 48px;
+		padding: 0 var(--space-4);
+		border-bottom: 3px solid transparent;
+		border-radius: 0;
+		font-size: 14px;
+		font-weight: 500;
+		white-space: nowrap;
+	}
+	.tabs button.active {
+		border-bottom-color: var(--md-primary);
+		background: transparent;
+		color: var(--md-primary);
+	}
+	.search {
+		border-radius: var(--radius-full);
+		padding: 0 var(--space-4);
+		border-color: var(--md-outline);
+	}
+	.search input:not([type='checkbox']):not([type='radio']) {
+		border: 0;
+		box-shadow: none;
+	}
+	.stat {
+		border: 0;
+		background: var(--md-surface-container-low);
+	}
+	.stat strong {
+		font-weight: 400;
+	}
+	.badge {
+		display: inline-flex !important;
+	}
+	.table-wrap {
+		box-shadow: none;
+	}
+	.panel {
+		border: 0;
+		border-radius: var(--radius-lg) 0 0 var(--radius-lg);
+		background: var(--md-surface-container-low);
+		box-shadow: var(--md-elevation-3);
+		--field-bg: var(--md-panel);
+	}
+	.panel > header {
+		background: var(--md-surface-container-low);
+	}
+	.panel section {
+		background: var(--md-panel);
+	}
+	.panel h2 {
+		overflow-wrap: anywhere;
+	}
+	.backdrop,
+	.modal-backdrop {
+		background: var(--md-scrim);
+		backdrop-filter: none;
+	}
+	.modal {
+		max-height: calc(100dvh - 32px);
+		overflow-y: auto;
+		border: 0;
+		border-radius: var(--radius-xl);
+		background: var(--md-surface-container-high);
+		box-shadow: var(--md-elevation-3);
+		--field-bg: var(--md-surface-container-high);
+	}
+	.modal header {
+		border: 0;
+		background: var(--md-surface-container-high);
+	}
+	.modal h2 {
+		font-size: 22px;
+		font-weight: 400;
+	}
+	.modal footer {
+		border: 0;
+	}
+	.panel .field,
+	.modal .field {
+		gap: var(--space-1);
+		font-size: 14px;
+	}
+	.identity .avatar {
+		border-radius: 50%;
+	}
+	@media (max-width: 760px) {
+		.panel {
+			border-radius: 0;
 		}
 	}
 </style>

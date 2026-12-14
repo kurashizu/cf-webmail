@@ -1,7 +1,10 @@
 <script lang="ts">
 	import { invalidateAll } from '$app/navigation';
-	import { onMount } from 'svelte';
-	import { formatDate, initials } from '$lib/format';
+	import { formatDate } from '$lib/format';
+	import { confirmDialog } from '$lib/confirm';
+	import Icon from '$lib/components/Icon.svelte';
+	import MessageRow from '$lib/components/MessageRow.svelte';
+	import StorageBanner from '$lib/components/StorageBanner.svelte';
 	import { toastStore } from '$lib/toast';
 	import Pager from '$lib/components/Pager.svelte';
 	import { t, type Locale } from '$lib/i18n';
@@ -15,7 +18,6 @@
 		Starred: 'nav.starred',
 		Sent: 'nav.sent',
 		Drafts: 'nav.drafts',
-		Junk: 'nav.junk',
 		Trash: 'nav.trash'
 	};
 	function folderLabel(name: string): string {
@@ -29,50 +31,9 @@
 	let selected = $state<Set<string>>(new Set());
 	let bulkBusy = $state(false);
 	let selectAllInput = $state<HTMLInputElement | null>(null);
-	let storage = $state<{ used_bytes: number; quota_bytes: number; message_count: number; quota_messages: number } | null>(null);
-	let storageDismissed = $state(false);
 
 	const allSelected = $derived(messages.length > 0 && selected.size === messages.length);
 	const partiallySelected = $derived(selected.size > 0 && selected.size < messages.length);
-
-	const storageLevel = $derived.by(() => {
-		if (!storage) return null;
-		const qBytes = Number(storage.quota_bytes || 0);
-		const qMessages = Number(storage.quota_messages || 0);
-		const bytesRatio = qBytes > 0 ? Number(storage.used_bytes || 0) / qBytes : 0;
-		const messagesRatio = qMessages > 0 ? Number(storage.message_count || 0) / qMessages : 0;
-		const ratio = Math.max(bytesRatio, messagesRatio);
-		if (ratio >= 0.95) return 'critical';
-		if (ratio >= 0.85) return 'high';
-		return null;
-	});
-
-	async function loadStorageSnapshot() {
-		try {
-			const response = await fetch('/api/storage', { headers: { accept: 'application/json' } });
-			if (response.ok) storage = await response.json();
-		} catch {
-			/* silent */
-		}
-	}
-	function formatMB(bytes: number) {
-		return `${(bytes / 1024 / 1024).toFixed(1)} MB`;
-	}
-
-	function storageQuotaText(): string {
-		if (!storage) return '';
-		const used = formatMB(Number(storage.used_bytes || 0));
-		const total = storage.quota_bytes ? formatMB(storage.quota_bytes) : tt('settings.storageQuotaUnlimited');
-		const count = Number(storage.message_count || 0).toLocaleString();
-		const countLimit = storage.quota_messages ? storage.quota_messages.toLocaleString() : '∞';
-		return `${used} / ${total} · ${count} / ${countLimit}`;
-	}
-
-	onMount(() => {
-		loadStorageSnapshot();
-		const timer = window.setInterval(loadStorageSnapshot, 60_000);
-		return () => window.clearInterval(timer);
-	});
 
 	$effect(() => {
 		const source = data.messages;
@@ -135,7 +96,13 @@
 	}
 	async function emptyTrash() {
 		if (emptying || messages.length === 0) return;
-		const confirmed = window.confirm(tt('folder.emptyConfirm', { count: messages.length }));
+		const confirmed = await confirmDialog({
+			title: tt('folder.emptyTrash'),
+			body: tt('folder.emptyConfirm', { count: messages.length }),
+			confirmLabel: tt('folder.emptyTrash'),
+			cancelLabel: tt('common.cancel'),
+			danger: true
+		});
 		if (!confirmed) return;
 		emptying = true;
 		actionError = '';
@@ -174,145 +141,67 @@
 	<title>{folderLabel(data.folder)} · {tt('common.brandName')}</title>
 </svelte:head>
 
-<section class="page">
-	<header class="page-head">
-		<div>
-			<p class="eyebrow">{tt('nav.inbox')}</p>
-			<h1>{folderLabel(data.folder)}</h1>
-		</div>
-		<div class="head-actions">
-			<span class="count">{tt('common.messageCount', { count: messages.length })}</span>
+<section class="mail-page">
+	<div class="list-toolbar">
+		{#if messages.length > 0}
+			<label class="select-all" title={tt('inbox.selectAll')}>
+				<input bind:this={selectAllInput} type="checkbox" checked={allSelected} onchange={toggleAll} aria-label={tt('inbox.selectAll')} />
+			</label>
+		{/if}
+		{#if selected.size > 0}
+			<h1>{tt('inbox.selectedCount', { count: selected.size })}</h1>
+			<span class="spacer"></span>
+			<button class="icon-btn" data-action="mark-read" disabled={bulkBusy} onclick={() => bulkAction('read')} title={tt('inbox.markAsRead')} aria-label={tt('inbox.markAsRead')}><Icon name="mark_email_read" /></button>
+			<button class="icon-btn" data-action="mark-unread" disabled={bulkBusy} onclick={() => bulkAction('unread')} title={tt('message.markUnread')} aria-label={tt('message.markUnread')}><Icon name="mark_email_unread" /></button>
+			<button class="icon-btn" data-action="star" disabled={bulkBusy} onclick={() => bulkAction('star')} title={tt('inbox.addStar')} aria-label={tt('inbox.addStar')}><Icon name="star_fill" /></button>
+			<button class="icon-btn" data-action="unstar" disabled={bulkBusy} onclick={() => bulkAction('unstar')} title={tt('inbox.removeStar')} aria-label={tt('inbox.removeStar')}><Icon name="star" /></button>
+			<button
+				class="icon-btn"
+				data-action="trash"
+				disabled={bulkBusy}
+				onclick={() => bulkAction('move', data.folder === 'Trash' ? 'INBOX' : 'Trash')}
+				title={data.folder === 'Trash' ? tt('folder.moveToInbox') : tt('folder.moveToTrash')}
+				aria-label={data.folder === 'Trash' ? tt('folder.moveToInbox') : tt('folder.moveToTrash')}
+			><Icon name={data.folder === 'Trash' ? 'restore_from_trash' : 'delete'} /></button>
+		{:else}
+			<h1 class:solo={messages.length === 0}>{folderLabel(data.folder)}</h1>
+			<span class="spacer"></span>
+			<span class="meta-text">{tt('common.messageCount', { count: messages.length })}</span>
 			{#if data.folder === 'Trash' && messages.length > 0}
-				<button class="btn empty-trash" type="button" onclick={emptyTrash} disabled={emptying}>
-					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"
-						><path
-							d="M4 7h16M9 11v6m6-6v6M6 7l1 14h10l1-14M9 7l1-4h4l1 4"
-							stroke="currentColor"
-							stroke-width="1.7"
-							stroke-linecap="round"
-							stroke-linejoin="round"
-						/></svg
-					>
+				<button class="btn btn-text btn-danger" type="button" onclick={emptyTrash} disabled={emptying}>
+					<Icon name="delete_forever" />
 					{emptying ? tt('folder.emptying') : tt('folder.emptyTrash')}
 				</button>
 			{/if}
-		</div>
-	</header>
+		{/if}
+	</div>
 
-	{#if actionError}<div class="action-error" role="alert">{actionError}</div>{/if}
+	{#if actionError}<div class="alert error mail-banner" role="alert">{actionError}</div>{/if}
 
-	{#if storageLevel && !storageDismissed}
-		<div class="storage-banner" data-level={storageLevel} role="status">
-			<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"
-				><path
-					d="M12 9v4m0 4h.01M10.3 3.86c.77-1.36 2.63-1.36 3.4 0l8.45 14.86A2 2 0 0 1 20.4 22H3.6a2 2 0 0 1-1.75-3.28L10.3 3.86Z"
-					stroke="currentColor"
-					stroke-width="1.7"
-					stroke-linecap="round"
-					stroke-linejoin="round"
-				/></svg
-			>
-			<div>
-				<strong>{storageLevel === 'critical' ? tt('mail.storageCritical') : tt('mail.storageHigh')}</strong>
-				<span>{storageQuotaText()}</span>
-			</div>
-			<a class="btn btn-ghost" href="/settings#storage">{tt('common.manage')}</a>
-			<button type="button" aria-label={tt('common.dismiss')} onclick={() => (storageDismissed = true)}>×</button>
-		</div>
-	{/if}
-
-	{#if messages.length > 0}
-		<div class="bulk-bar card" class:has-selection={selected.size > 0}>
-			<label class="select-all">
-				<input
-					bind:this={selectAllInput}
-					type="checkbox"
-					checked={allSelected}
-					onchange={toggleAll}
-				/>
-				<span>{selected.size
-					? tt('inbox.selectedCount', { count: selected.size })
-					: tt('inbox.selectAll')}</span>
-			</label>
-			{#if selected.size}
-				<div class="bulk-actions">
-					<button data-action="mark-read" disabled={bulkBusy} onclick={() => bulkAction('read')} title={tt('inbox.markAsRead')}>
-						<svg viewBox="0 0 24 24" fill="none"
-							><path
-								d="M3 6h18v12H3V6Zm0 1 9 7 9-7"
-								stroke="currentColor"
-								stroke-width="1.7"
-								stroke-linejoin="round"
-							/></svg
-						>
-						<span>{tt('inbox.bulkRead')}</span>
-					</button>
-					<button data-action="mark-unread" disabled={bulkBusy} onclick={() => bulkAction('unread')} title={tt('message.markUnread')}>
-						<svg viewBox="0 0 24 24" fill="none"
-							><path
-								d="M3 7h18v11H3V7Zm0 0 9 6 9-6"
-								stroke="currentColor"
-								stroke-width="1.7"
-							/></svg
-						>
-						<span>{tt('inbox.bulkUnread')}</span>
-					</button>
-					<button data-action="star" disabled={bulkBusy} onclick={() => bulkAction('star')} title={tt('inbox.addStar')}>☆<span>{tt('inbox.bulkStar')}</span></button>
-					<button data-action="unstar" disabled={bulkBusy} onclick={() => bulkAction('unstar')} title={tt('inbox.removeStar')}>★<span>{tt('inbox.bulkUnstar')}</span></button>
-					<button
-						class="trash"
-						data-action="trash"
-						disabled={bulkBusy}
-						onclick={() => bulkAction('move', data.folder === 'Trash' ? 'INBOX' : 'Trash')}
-						title={data.folder === 'Trash' ? tt('folder.moveToInbox') : tt('folder.moveToTrash')}
-					>
-						<svg viewBox="0 0 24 24" fill="none"
-							><path
-								d="M4 7h16M9 11v6m6-6v6M6 7l1 14h10l1-14M9 7l1-4h4l1-4"
-								stroke="currentColor"
-								stroke-width="1.7"
-								stroke-linecap="round"
-								stroke-linejoin="round"
-							/></svg
-						>
-						<span>{data.folder === 'Trash' ? tt('folder.moveToInbox') : tt('folder.moveToTrash')}</span>
-					</button>
-				</div>
-			{/if}
-		</div>
-	{/if}
+	<StorageBanner locale={data.locale as Locale} />
 
 	{#if messages.length === 0}
 		<div class="empty">
-			<div class="empty-icon" aria-hidden="true">{data.folder === 'Starred' ? '☆' : '✉'}</div>
+			<div class="empty-icon" aria-hidden="true"><Icon name={data.folder === 'Starred' ? 'star' : 'mail'} size={32} /></div>
 			<h2>{data.folder === 'Starred' ? tt('folder.emptyStarredTitle') : tt('folder.emptyTitle')}</h2>
 			<p>{data.folder === 'Starred' ? tt('folder.emptyStarredBody') : tt('folder.emptyBody', { folder: folderLabel(data.folder) })}</p>
 		</div>
 	{:else}
-		<ul class="list" aria-label={`${folderLabel(data.folder)} ${tt('inbox.title')}`}>
+		<ul class="message-list" aria-label={`${folderLabel(data.folder)} ${tt('inbox.title')}`}>
 			{#each messages as message (message.id)}
-				{@const unread = !message.flags.includes('\\Seen')}
-				<li class="msg" class:unread class:selected={selected.has(message.id)}>
-					<span class="unread-dot" aria-hidden="true"></span>
-					<label class="row-select" aria-label={`Select ${message.subject}`}>
-						<input type="checkbox" checked={selected.has(message.id)} onchange={() => toggleSelected(message.id)} />
-					</label>
-					<a href={messageHref(message)} class="row">
-						<div class="avatar" aria-hidden="true">{initials(addressLabel(message))}</div>
-						<div class="meta">
-							<div class="line">
-								<span class="from">{message.direction === 'outbound' ? `${tt('compose.to')}: ` : ''}{addressLabel(message)}</span>
-								<span class="time">{formatDate(message.receivedAt)}</span>
-							</div>
-							<div class="subject">{message.subject}</div>
-							<div class="preview">{message.preview || tt('inbox.noPreview')}</div>
-						</div>
-						<div class="indicators">
-							{#if message.flags.includes('\\Flagged')}<span class="star" title={tt('folder.starred')}>★</span>{/if}
-							{#if message.hasAttachments}<span title={tt('inbox.hasAttachments')}>⌕</span>{/if}
-						</div>
-					</a>
-				</li>
+				<MessageRow
+					href={messageHref(message)}
+					avatarName={addressLabel(message)}
+					sender={`${message.direction === 'outbound' ? `${tt('compose.to')}: ` : ''}${addressLabel(message)}`}
+					subject={message.subject}
+					preview={message.preview || tt('inbox.noPreview')}
+					time={formatDate(message.receivedAt)}
+					unread={!message.flags.includes('\\Seen')}
+					selected={selected.has(message.id)}
+					onSelect={() => toggleSelected(message.id)}
+					starred={message.flags.includes('\\Flagged')}
+					attachmentLabel={message.hasAttachments ? tt('inbox.hasAttachments') : ''}
+				/>
 			{/each}
 		</ul>
 	{/if}
@@ -321,13 +210,7 @@
 </section>
 
 <style>
-	/* Folder-specific: empty-trash action and read-only row indicators. */
-	.empty-trash {
-		border-color: var(--color-danger-border);
-		color: var(--color-danger);
-		background: var(--color-danger-bg);
-	}
-	.star {
-		color: var(--accent);
+	h1.solo {
+		margin-left: var(--space-3);
 	}
 </style>

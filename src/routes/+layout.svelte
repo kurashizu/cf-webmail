@@ -37,7 +37,7 @@
 		right: 0;
 		left: 0;
 		z-index: 1000;
-		height: 2px;
+		height: 4px;
 		overflow: hidden;
 		background: color-mix(in srgb, var(--accent) 15%, transparent);
 		pointer-events: none;
@@ -47,7 +47,6 @@
 		width: 42%;
 		height: 100%;
 		background: var(--accent);
-		box-shadow: 0 0 10px color-mix(in srgb, var(--accent) 60%, transparent);
 		animation: navigation-progress 1.05s ease-in-out infinite;
 	}
 	@keyframes navigation-progress {

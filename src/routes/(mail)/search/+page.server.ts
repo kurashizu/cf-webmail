@@ -7,7 +7,7 @@ export const load: PageServerLoad = async ({ locals, platform, url }) => {
 	const query = String(url.searchParams.get('q') || '').trim().slice(0, 100);
 	const folderParam = String(url.searchParams.get('folder') || 'all').toLowerCase();
 	const folderMap: Record<string, string> = {
-		inbox: 'INBOX', sent: 'Sent', drafts: 'Drafts', junk: 'Junk', trash: 'Trash'
+		inbox: 'INBOX', sent: 'Sent', drafts: 'Drafts', trash: 'Trash'
 	};
 	const folder = folderMap[folderParam] || '';
 	const statusParam = String(url.searchParams.get('status') || 'any').toLowerCase();

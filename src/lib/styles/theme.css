@@ -1,57 +1,93 @@
-/* Theme — matte dusty palette. Slate-graphite surfaces, sage-teal accent,
- * flat monospace chrome, soft layered shadows. All component styles keep
- * their variable names, so this is a pure restyle: no markup or
- * behaviour changes. */
+/* Material Design 3 tokens. Seed: KRSZ teal (#3f8f7a), tonal-spot scheme.
+ * Every colour is declared once with light-dark(); the active scheme follows
+ * the OS unless <html data-theme="light|dark"> pins it. */
+@import '@fontsource-variable/roboto/wght.css';
+@import '@fontsource-variable/roboto-mono/wght.css';
+
 :root {
-	/* Surfaces — graded dark boards (slate-graphite, less blue) */
-	--bg-primary: #0d1116;
-	--bg-secondary: #11161c;
-	--bg-card: #161b23;
-	--bg-elevated: #1d242d;
+	color-scheme: light dark;
+	/* For restoring the theme inside an always-dark area. */
+	--page-scheme: light dark;
 
-	/* Borders — muted 1px terminal lines */
-	--border: #262d37;
-	--border-hover: #3a4350;
+	--md-primary: light-dark(#0f6b57, #86d6be);
+	--md-on-primary: light-dark(#ffffff, #00382c);
+	--md-primary-container: light-dark(#a2f2d9, #005141);
+	--md-on-primary-container: light-dark(#005141, #a2f2d9);
+	--md-secondary: light-dark(#4b635b, #b2ccc2);
+	--md-on-secondary: light-dark(#ffffff, #1d352e);
+	--md-secondary-container: light-dark(#cde9de, #344c44);
+	--md-on-secondary-container: light-dark(#344c44, #cde9de);
+	--md-tertiary: light-dark(#416277, #a9cbe3);
+	--md-on-tertiary: light-dark(#ffffff, #0e3447);
+	--md-tertiary-container: light-dark(#c5e7ff, #294b5e);
+	--md-on-tertiary-container: light-dark(#294b5e, #c5e7ff);
+	--md-error: light-dark(#ba1a1a, #ffb4ab);
+	--md-on-error: light-dark(#ffffff, #690005);
+	--md-error-container: light-dark(#ffdad6, #93000a);
+	--md-on-error-container: light-dark(#93000a, #ffdad6);
+	--md-surface: light-dark(#f5fbf7, #0f1512);
+	--md-surface-dim: light-dark(#d5dbd7, #0f1512);
+	--md-surface-bright: light-dark(#f5fbf7, #343b38);
+	--md-surface-container-lowest: light-dark(#ffffff, #090f0d);
+	--md-surface-container-low: light-dark(#eff5f1, #171d1b);
+	--md-surface-container: light-dark(#e9efeb, #1b211f);
+	--md-surface-container-high: light-dark(#e3eae5, #252b29);
+	--md-surface-container-highest: light-dark(#dee4e0, #303634);
+	--md-on-surface: light-dark(#171d1b, #dee4e0);
+	--md-on-surface-variant: light-dark(#3f4945, #bfc9c4);
+	--md-outline: light-dark(#6f7975, #89938e);
+	--md-outline-variant: light-dark(#bfc9c4, #3f4945);
+	--md-inverse-surface: light-dark(#2b322f, #dee4e0);
+	--md-inverse-on-surface: light-dark(#ecf2ee, #2b322f);
+	--md-inverse-primary: light-dark(#86d6be, #0f6b57);
 
-	/* Text — cool gunmetal greys */
-	--text-primary: #c5cdd8;
-	--text-secondary: #8995a2;
-	--text-muted: #525c69;
+	/* Layering: the window is tinted, the content panel sits on top of it. */
+	--md-background: light-dark(#eff5f1, #0f1512);
+	--md-panel: light-dark(#ffffff, #171d1b);
 
-	/* Accent — dusty sage-teal (matte) */
-	--accent: #7eb3a0;
-	--accent-hover: #92c5b3;
-	--accent-glow: rgba(126, 179, 160, 0.22);
-	--accent-subtle: rgba(126, 179, 160, 0.07);
-	--accent-soft: rgba(126, 179, 160, 0.28);     /* accent-tinted borders */
-	--accent-ring: rgba(126, 179, 160, 0.42);    /* logo rings, focus dots */
+	/* State layers */
+	--md-hover: color-mix(in srgb, var(--md-on-surface) 8%, transparent);
+	--md-pressed: color-mix(in srgb, var(--md-on-surface) 12%, transparent);
 
-	/* Semantic — muted status colours */
-	--color-danger: #cf8585;
-	--color-danger-bright: #d99a9a;
-	--color-danger-border: rgba(207, 133, 133, 0.32);
-	--color-danger-bg: rgba(207, 133, 133, 0.08);
-	--color-danger-subtle: rgba(207, 133, 133, 0.1);
-	--color-warning: #c1a574;
-	--color-warning-border: rgba(193, 165, 116, 0.3);
-	--color-warning-bg: rgba(193, 165, 116, 0.08);
-	--color-warning-fg: #b8915a;
-	--color-success: #80bd8c;
-	--color-success-border: rgba(128, 189, 140, 0.3);
-	--color-success-bg: rgba(128, 189, 140, 0.08);
-	--color-star: #c9b06b;
-	--color-online: #85b894;
-	--color-violet: #958dba;                     /* admin / API verb */
+	/* Elevation */
+	--md-elevation-1: 0 1px 2px rgb(0 0 0 / 0.3), 0 1px 3px 1px rgb(0 0 0 / 0.15);
+	--md-elevation-2: 0 1px 2px rgb(0 0 0 / 0.3), 0 2px 6px 2px rgb(0 0 0 / 0.15);
+	--md-elevation-3: 0 4px 8px 3px rgb(0 0 0 / 0.15), 0 1px 3px rgb(0 0 0 / 0.3);
+	--md-scrim: rgb(0 0 0 / 0.4);
 
-	/* Glass — topbar + mobile bottom nav tinted per theme */
-	--glass-topbar: rgba(13, 17, 22, 0.78);
-	--glass-bottom: rgba(13, 17, 22, 0.94);
+	/* Aliases consumed by component styles. */
+	--bg-primary: var(--md-background);
+	--bg-secondary: var(--md-panel);
+	--bg-card: var(--md-panel);
+	--bg-elevated: var(--md-surface-container-high);
+	--border: var(--md-outline-variant);
+	--border-hover: var(--md-outline);
+	--text-primary: var(--md-on-surface);
+	--text-secondary: var(--md-on-surface-variant);
+	--text-muted: var(--md-outline);
+	--accent: var(--md-primary);
+	--accent-subtle: color-mix(in srgb, var(--md-primary) 8%, transparent);
+	--accent-soft: color-mix(in srgb, var(--md-primary) 32%, transparent);
 
-	/* Typography — terminal mono everywhere */
-	--font-body: 'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Code',
-		'Fira Mono', Menlo, Consolas, 'Liberation Mono', monospace;
-	--font-mono: 'JetBrains Mono', ui-monospace, 'SF Mono', 'Cascadia Code',
-		'Fira Mono', Menlo, Consolas, 'Liberation Mono', monospace;
+	/* Status colours */
+	--color-danger: var(--md-error);
+	--color-danger-border: color-mix(in srgb, var(--md-error) 40%, transparent);
+	--color-danger-bg: var(--md-error-container);
+	--color-on-danger-bg: var(--md-on-error-container);
+	--color-warning: light-dark(#7a5900, #f2bf48);
+	--color-warning-border: color-mix(in srgb, var(--color-warning) 40%, transparent);
+	--color-warning-bg: light-dark(#ffdea0, #5c4300);
+	--color-on-warning-bg: light-dark(#261900, #ffdea0);
+	--color-success: light-dark(#1d6b34, #8bd89a);
+	--color-success-border: color-mix(in srgb, var(--color-success) 40%, transparent);
+	--color-success-bg: color-mix(in srgb, var(--color-success) 14%, transparent);
+	--color-star: light-dark(#e8a100, #f7c948);
+	--color-violet: light-dark(#6a4fa3, #cfbcff);
+
+	/* Typography — Roboto, with per-language CJK fallbacks below. */
+	--font-cjk: 'Noto Sans CJK SC', 'Noto Sans SC', 'PingFang SC', 'Microsoft YaHei';
+	--font-body: 'Roboto Variable', Roboto, system-ui, var(--font-cjk), sans-serif;
+	--font-mono: 'Roboto Mono Variable', 'Roboto Mono', ui-monospace, Menlo, Consolas, monospace;
 
 	/* Spacing */
 	--space-1: 4px;
@@ -64,55 +100,47 @@
 	--space-10: 40px;
 	--space-12: 48px;
 
-	/* Radii — flat, like a TUI */
-	--radius-sm: 0;
-	--radius-md: 0;
-	--radius-lg: 0;
-	--radius-xl: 0;
+	/* Shape */
+	--radius-xs: 4px;
+	--radius-sm: 8px;
+	--radius-md: 12px;
+	--radius-lg: 16px;
+	--radius-xl: 28px;
 	--radius-full: 9999px;
 
-	/* Transitions */
-	--transition-fast: 150ms ease;
-	--transition-base: 200ms ease;
-	--transition-slow: 300ms ease;
-	--transition-spring: 400ms cubic-bezier(0.34, 1.56, 0.64, 1);
-
-	/* Shadows — hairline offsets + soft layered shadows for cards */
-	--shadow-sm: 0 1px 0 rgba(0, 0, 0, 0.45);
-	--shadow-md: 0 1px 0 rgba(0, 0, 0, 0.5);
-	--shadow-lg: 0 2px 0 rgba(0, 0, 0, 0.55);
-	--shadow-card: 0 1px 2px rgba(0, 0, 0, 0.35), 0 6px 18px rgba(0, 0, 0, 0.28);
-	--shadow-card-hover: 0 1px 2px rgba(0, 0, 0, 0.4), 0 10px 28px rgba(0, 0, 0, 0.32);
-	--shadow-glow: 0 0 0 1px var(--accent-soft);
-	--shadow-toast: 0 2px 0 rgba(0, 0, 0, 0.6);
-
-	/* Toast */
-	--toast-z: 100;
+	/* Motion */
+	--ease-standard: cubic-bezier(0.2, 0, 0, 1);
+	--ease-emphasized: cubic-bezier(0.05, 0.7, 0.1, 1);
+	--transition-fast: 100ms var(--ease-standard);
+	--transition-base: 200ms var(--ease-standard);
 
 	/* Layout */
-	--shell-max: 1400px;
-	--sidebar-width: 240px;
-	--mail-list-width: 360px;
 	--header-height: 64px;
-
-	/* Animations */
-	--ease-spring: cubic-bezier(0.34, 1.56, 0.64, 1);
-	--ease-out: cubic-bezier(0.16, 1, 0.3, 1);
-	--ease-in-out: cubic-bezier(0.65, 0, 0.35, 1);
-	--ease-snap: cubic-bezier(0.4, 0, 0.2, 1);   /* Material-style snap */
-
-	/* Scroll-driven */
-	--topbar-shadow: linear-gradient(180deg, rgba(0, 0, 0, 0.5), transparent);
-	--topbar-shadow-light: linear-gradient(180deg, rgba(28, 36, 45, 0.12), transparent);
+	--sidebar-width: 256px;
+	--rail-width: 80px;
+	--bottom-nav-height: 80px;
+	--toast-z: 100;
 }
 
-:root {
+:root[data-theme='light'] {
+	color-scheme: light;
+	--page-scheme: light;
+}
+:root[data-theme='dark'] {
 	color-scheme: dark;
+	--page-scheme: dark;
 }
 
-/* Respect users who request reduced motion: kill animations and snap
- * transitions to instant. Component styles still apply the final visual
- * state — they just don't tween in. */
+:root:lang(zh-TW) {
+	--font-cjk: 'Noto Sans CJK TC', 'Noto Sans TC', 'PingFang TC', 'Microsoft JhengHei';
+}
+:root:lang(ja) {
+	--font-cjk: 'Noto Sans CJK JP', 'Noto Sans JP', 'Hiragino Sans', 'Yu Gothic UI', Meiryo;
+}
+:root:lang(ko) {
+	--font-cjk: 'Noto Sans CJK KR', 'Noto Sans KR', 'Apple SD Gothic Neo', 'Malgun Gothic';
+}
+
 @media (prefers-reduced-motion: reduce) {
 	*,
 	*::before,

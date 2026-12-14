@@ -58,7 +58,6 @@ const en = {
 	'nav.starred': 'Starred',
 	'nav.sent': 'Sent',
 	'nav.drafts': 'Drafts',
-	'nav.junk': 'Junk',
 	'nav.trash': 'Trash',
 	'nav.folders': 'Folders',
 	'nav.foldersMenu': 'Folders menu',
@@ -271,7 +270,6 @@ const en = {
 	'search.folderInbox': 'Inbox',
 	'search.folderSent': 'Sent',
 	'search.folderDrafts': 'Drafts',
-	'search.folderJunk': 'Junk',
 	'search.folderTrash': 'Trash',
 	'search.statusLabel': 'Status',
 	'search.statusAny': 'Read or unread',
@@ -533,6 +531,12 @@ const en = {
 	'theme.dark': 'Dark',
 	'theme.light': 'Light',
 
+	'theme.system': 'System',
+	'settings.appearanceHeading': 'Appearance',
+	'settings.appearanceSubtitle': 'Theme and display language.',
+	'error.notFoundTitle': 'Page not found',
+	'error.notFoundBody': 'The page you’re looking for doesn’t exist or has moved.',
+	'error.title': 'Something went wrong',
 	// ─── storage banner ───────────────────────────────────────────────────
 	'storage.banner.dismiss': 'Dismiss storage banner',
 	'storage.banner.headingHigh': 'Mailbox nearly full',

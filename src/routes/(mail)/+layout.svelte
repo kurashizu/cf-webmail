@@ -6,7 +6,10 @@
 	import { onMount } from 'svelte';
 	import Toast from '$lib/components/Toast.svelte';
 	import LanguagePicker from '$lib/components/LanguagePicker.svelte';
-	import BackgroundVideo from '$lib/components/BackgroundVideo.svelte';
+	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import ConfirmDialog from '$lib/components/ConfirmDialog.svelte';
+	import Icon from '$lib/components/Icon.svelte';
+	import type { IconName } from '$lib/components/icons';
 	import BuildInfo from '$lib/components/BuildInfo.svelte';
 	import { registerMailShortcuts } from '$lib/shortcuts';
 	import { t, type Locale } from '$lib/i18n';
@@ -21,7 +24,6 @@
 		Starred: 'nav.starred',
 		Sent: 'nav.sent',
 		Drafts: 'nav.drafts',
-		Junk: 'nav.junk',
 		Trash: 'nav.trash'
 	};
 	function folderLabel(name: string): string {
@@ -31,26 +33,32 @@
 
 	let searchQuery = $derived(page.url.pathname === '/search' ? page.url.searchParams.get('q') || '' : '');
 	let mobileMenuOpen = $state(false);
-	let transitioning = $state(false);
 
 	const PRIMARY_FOLDERS = new Set(['INBOX', 'Starred', 'Sent']);
-	const PRIMARY_ICONS: Record<string, string> = {
-			INBOX: 'inbox',
-			Starred: 'star',
-			Sent: 'send',
-			Drafts: 'file',
-			Junk: 'alert',
-			Trash: 'trash'
-		};
+	const FOLDER_ICONS = {
+		INBOX: 'inbox',
+		Starred: 'star',
+		Sent: 'send',
+		Drafts: 'draft',
+		Trash: 'delete'
+	} as const;
 
 	function folderHref(name: string) {
 		const slug = name.toLowerCase();
 		return slug === 'inbox' ? '/inbox' : `/${slug}`;
 	}
 
-	function folderIcon(name: string) {
-		return PRIMARY_ICONS[name] ?? 'folder';
+	function folderIcon(name: string, active: boolean): IconName {
+		const base = FOLDER_ICONS[name as keyof typeof FOLDER_ICONS] ?? 'folder';
+		return active ? (`${base}_fill` as IconName) : base;
 	}
+
+	const path = $derived(page.url.pathname);
+	// Compose is offered wherever you browse mail, not while reading or writing.
+	const showFab = $derived(['/inbox', '/starred', '/sent', '/drafts', '/trash', '/search'].includes(path));
+	const overflowActive = $derived(
+		['/drafts', '/trash', '/settings', '/api-docs', '/admin'].some((p) => path === p || path.startsWith(p + '/'))
+	);
 
 	function isActive(name: string) {
 		const slug = name.toLowerCase();
@@ -61,6 +69,7 @@
 	}
 
 	const primaryFolders = $derived(data.folders.filter((f: { name: string }) => PRIMARY_FOLDERS.has(f.name)));
+
 	const overflowFolders = $derived(data.folders.filter((f: { name: string }) => !PRIMARY_FOLDERS.has(f.name)));
 
 	function closeMobileMenu() {
@@ -71,10 +80,14 @@
 		// Close the more sheet on navigation
 		void data.currentPath;
 		mobileMenuOpen = false;
-		// Brief page-transition flash
-		transitioning = true;
-		const timer = setTimeout(() => { transitioning = false; }, 200);
-		return () => clearTimeout(timer);
+	});
+
+	// Android's back button / gesture closes the sheet instead of leaving the page.
+	$effect(() => {
+		if (!mobileMenuOpen || !('CloseWatcher' in window)) return;
+		const watcher = new (window as any).CloseWatcher();
+		watcher.onclose = closeMobileMenu;
+		return () => watcher.destroy();
 	});
 
 	let searchInputEl: HTMLInputElement | undefined = $state();
@@ -125,9 +138,14 @@
 			ticking = true;
 			requestAnimationFrame(update);
 		};
+		const onWindowScroll = () => (scrolled = window.scrollY > 6 || main.scrollTop > 6);
 		main.addEventListener('scroll', onScroll, { passive: true });
+		window.addEventListener('scroll', onWindowScroll, { passive: true });
 		update();
-		return () => main.removeEventListener('scroll', onScroll);
+		return () => {
+			main.removeEventListener('scroll', onScroll);
+			window.removeEventListener('scroll', onWindowScroll);
+		};
 	});
 
 	onMount(() => {
@@ -169,84 +187,75 @@
 	});
 </script>
 
-<div class="app" class:transitioning class:menu-open={mobileMenuOpen}>
-	<BackgroundVideo src="/video/space-station-floating.av1.mp4" opacity={0.16} />
+{#snippet folderLink(f: { name: string; unread_count: number })}
+	{@const active = isActive(f.name)}
+	<a class="nav-item" class:active href={folderHref(f.name)} aria-current={active ? 'page' : undefined} title={folderLabel(f.name)} onclick={closeMobileMenu}>
+		<span class="indicator">
+			<Icon name={folderIcon(f.name, active)} size={22} />
+			{#if f.unread_count > 0}<span class="dot-badge">{f.unread_count > 99 ? '99+' : f.unread_count}</span>{/if}
+		</span>
+		<span class="label">{folderLabel(f.name)}</span>
+		{#if f.unread_count > 0}<span class="count">{f.unread_count}</span>{/if}
+	</a>
+{/snippet}
+
+{#snippet utilityLinks()}
+	<a class="nav-item" class:active={path === '/settings'} href="/settings" title={tt('nav.settings')} onclick={closeMobileMenu}>
+		<span class="indicator"><Icon name="settings" size={22} /></span>
+		<span class="label">{tt('nav.settings')}</span>
+	</a>
+	<a class="nav-item" class:active={path === '/api-docs'} href="/api-docs" title={tt('nav.apiReference')} onclick={closeMobileMenu}>
+		<span class="indicator"><Icon name="api" size={22} /></span>
+		<span class="label">{tt('nav.apiReference')}</span>
+	</a>
+	<form method="POST" action="/logout">
+		<button type="submit" class="nav-item" title={tt('common.signOut')}>
+			<span class="indicator"><Icon name="logout" size={22} /></span>
+			<span class="label">{tt('common.signOut')}</span>
+		</button>
+	</form>
+{/snippet}
+
+<div class="app" class:composing={path === '/compose'}>
 	<Toast />
-	<header class="topbar" class:scrolled={scrolled}>
+	<ConfirmDialog />
+	<header class="topbar" class:scrolled>
 		<a href="/inbox" class="brand" aria-label={tt('landing.signInAria', { brand: tt('common.brandName') })}>
-			<img class="logo-mark" src="/brand-mark.svg" alt="" width="40" height="40" />
-			<span class="brand-name font-serif">{tt('common.brandName')}</span>
+			<img class="logo-mark" src="/brand-mark.svg" alt="" width="36" height="36" />
+			<span class="brand-name">{tt('common.brandName')}</span>
 		</a>
 		<form class="top-search" action="/search" method="GET" role="search">
-			<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+			<Icon name="search" size={22} />
 			<input bind:this={searchInputEl} name="q" value={searchQuery} maxlength="100" placeholder={tt('mail.searchPlaceholder')} aria-label={tt('mail.searchPlaceholder')} />
-			{#if searchQuery}<a class="clear-search" href="/search" aria-label={tt('mail.searchClear')} title={tt('mail.searchClear')}>×</a>{/if}
+			{#if searchQuery}<a class="icon-btn" href="/search" aria-label={tt('mail.searchClear')} title={tt('mail.searchClear')}><Icon name="close" /></a>{/if}
 		</form>
 		<div class="actions">
-			<a class="mobile-search" href="/search" aria-label={tt('mail.searchPlaceholderShort')} title={tt('mail.searchPlaceholderShort')}>
-				<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.8"/><path d="m16.5 16.5 4 4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
+			<a class="icon-btn mobile-search" href="/search" aria-label={tt('mail.searchPlaceholderShort')} title={tt('mail.searchPlaceholderShort')}>
+				<Icon name="search" size={24} />
 			</a>
-			<a href="/compose" class="btn btn-primary compose-btn">
-				<svg class="nav-icon" viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 20h9M16.5 3.5a2.1 2.1 0 0 1 3 3L8 18l-4 1 1-4L16.5 3.5Z" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"/></svg>
-				<span>{tt('nav.compose')}</span>
+			<LanguagePicker locale={data.locale as Locale} variant="compact" />
+			<ThemeToggle locale={data.locale as Locale} />
+			<a class="avatar account" href="/settings" title={data.user.email} aria-label={`${tt('nav.settings')} · ${data.user.email}`}>
+				{(data.user.email[0] || '?').toUpperCase()}
 			</a>
-			<div class="me">
-				<span class="email">{data.user.email}</span>
-				<LanguagePicker locale={data.locale as Locale} variant="compact" />
-			</div>
-			<button
-				type="button"
-				class="mobile-menu-btn"
-				aria-label={mobileMenuOpen ? tt('nav.closeMenu') : tt('nav.openMenu')}
-				aria-expanded={mobileMenuOpen}
-				aria-controls="mobile-sheet"
-				onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
-			>
-				{#if mobileMenuOpen}
-					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/></svg>
-				{:else}
-					<svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="5" cy="12" r="1.4" fill="currentColor"/><circle cx="12" cy="12" r="1.4" fill="currentColor"/><circle cx="19" cy="12" r="1.4" fill="currentColor"/></svg>
-				{/if}
-			</button>
 		</div>
 	</header>
 
 	<div class="layout">
 		<aside class="sidebar">
+			<a href="/compose" class="compose" title={tt('nav.compose')}>
+				<Icon name="edit" size={22} />
+				<span class="label">{tt('nav.compose')}</span>
+			</a>
 			<nav>
-				{#each data.folders as f (f.name)}
-					<a class="folder" class:active={isActive(f.name)} href={folderHref(f.name)}>
-						<span class="folder-main">
-							{#if folderIcon(f.name) === 'inbox'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4V5Zm0 9h4l2 3h4l2-3h4" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-							{:else if folderIcon(f.name) === 'star'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-							{:else if folderIcon(f.name) === 'send'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="m21 3-7.5 18-3.1-7.4L3 10.5 21 3Zm-10.6 10.6L21 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-							{:else if folderIcon(f.name) === 'file'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M6 3h8l4 4v14H6V3Zm8 0v5h4M9 13h6M9 17h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
-							{:else if folderIcon(f.name) === 'alert'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 4h.01M10.3 4.5 3.4 17a2 2 0 0 0 1.8 3h13.6a2 2 0 0 0 1.8-3L13.7 4.5a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-							{:else}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 11v6m6-6v6M6 7l1 14h10l1-14M9 7l1-4h4l1-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
-							<span class="folder-name">{folderLabel(f.name)}</span>
-						</span>
-						{#if f.unread_count > 0}
-							<span class="badge">{f.unread_count}</span>
-						{/if}
-					</a>
-				{/each}
+				{#each data.folders as f (f.name)}{@render folderLink(f)}{/each}
 			</nav>
 			<div class="sidebar-footer">
-				<a href="/settings" class="footer-link">
-					<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.7"/><path d="m19.4 15 .1.1 1.1 1.7-2.8 2.8-1.7-1.1-.1-.1a8 8 0 0 1-2 .8V21h-4v-2.4a8 8 0 0 1-2-.8l-.1.1-1.7 1.1-2.8-2.8 1.1-1.7.1-.1a8 8 0 0 1-.8-2H3V8.5h2.4a8 8 0 0 1 .8-2l-.1-.1L5 4.7l2.8-2.8L9.5 3l.1.1a8 8 0 0 1 2-.8V0h4v2.4a8 8 0 0 1 2 .8l.1-.1L19.4 2l2.8 2.8-1.1 1.7-.1.1a8 8 0 0 1 .8 2H24v4h-2.4a8 8 0 0 1-.8 2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" transform="scale(.82) translate(2.6 2.6)"/></svg>
-					<span>{tt('nav.settings')}</span>
-				</a>
-				<a href="/api-docs" class="footer-link">
-					<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="m8 7 5-5 5 5M13 2v14M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-					<span>{tt('nav.apiReference')}</span>
-				</a>
-				<form method="POST" action="/logout" class="footer-link footer-signout">
-					<button type="submit">
-						<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M14 4h-7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M16 8l4 4-4 4M20 12H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-						<span>{tt('common.signOut')}</span>
-					</button>
-				</form>
-				<BuildInfo />
+				<nav>{@render utilityLinks()}</nav>
+				<div class="account-line">
+					<span>{data.user.email}</span>
+					<BuildInfo />
+				</div>
 			</div>
 		</aside>
 
@@ -255,17 +264,24 @@
 		</main>
 	</div>
 
+	{#if showFab}
+		<a class="fab" href="/compose" aria-label={tt('nav.compose')}><Icon name="edit" size={24} /></a>
+	{/if}
+
 	<nav class="bottom-nav" aria-label={tt('nav.quickNav')}>
-		{#each primaryFolders as f (f.name)}
-			<a class="bottom-item" class:active={isActive(f.name)} href={folderHref(f.name)}>
-				{#if folderIcon(f.name) === 'inbox'}<svg viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4V5Zm0 9h4l2 3h4l2-3h4" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-				{:else if folderIcon(f.name) === 'star'}<svg viewBox="0 0 24 24" fill="none"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-				{:else if folderIcon(f.name) === 'send'}<svg viewBox="0 0 24 24" fill="none"><path d="m21 3-7.5 18-3.1-7.4L3 10.5 21 3Zm-10.6 10.6L21 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-				{:else}<svg viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 11v6m6-6v6M6 7l1 14h10l1-14M9 7l1-4h4l1-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
-				<span>{folderLabel(f.name)}</span>
-				{#if f.unread_count > 0}<span class="bottom-badge">{f.unread_count}</span>{/if}
-			</a>
-		{/each}
+		{#each primaryFolders as f (f.name)}{@render folderLink(f)}{/each}
+		<button
+			type="button"
+			class="nav-item"
+			class:active={mobileMenuOpen || overflowActive}
+			aria-expanded={mobileMenuOpen}
+			aria-controls="mobile-sheet"
+			aria-label={mobileMenuOpen ? tt('nav.closeMenu') : tt('nav.openMenu')}
+			onclick={() => (mobileMenuOpen = !mobileMenuOpen)}
+		>
+			<span class="indicator"><Icon name="menu" size={22} /></span>
+			<span class="label">{tt('nav.folders')}</span>
+		</button>
 	</nav>
 
 	{#if mobileMenuOpen}
@@ -273,269 +289,139 @@
 		<div id="mobile-sheet" class="sheet" role="dialog" aria-modal="true" aria-label={tt('nav.foldersMenu')}>
 			<div class="sheet-grip" aria-hidden="true"></div>
 			<div class="sheet-account">
-				<span class="sheet-avatar" aria-hidden="true">{(data.user.email[0] || '?').toUpperCase()}</span>
+				<span class="avatar" aria-hidden="true">{(data.user.email[0] || '?').toUpperCase()}</span>
 				<div>
 					<strong>{data.user.email.split('@')[0]}</strong>
 					<span>{data.user.email}</span>
 				</div>
 			</div>
-			<nav class="sheet-folders">
-				{#each data.folders as f (f.name)}
-					<a class="folder" class:active={isActive(f.name)} href={folderHref(f.name)} onclick={closeMobileMenu}>
-						<span class="folder-main">
-							{#if folderIcon(f.name) === 'inbox'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M4 5h16v14H4V5Zm0 9h4l2 3h4l2-3h4" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-							{:else if folderIcon(f.name) === 'star'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="m12 3 2.8 5.7 6.2.9-4.5 4.4 1.1 6.2-5.6-2.9-5.6 2.9 1.1-6.2L3 9.6l6.2-.9L12 3Z" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round"/></svg>
-							{:else if folderIcon(f.name) === 'send'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="m21 3-7.5 18-3.1-7.4L3 10.5 21 3Zm-10.6 10.6L21 3" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-							{:else if folderIcon(f.name) === 'file'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M6 3h8l4 4v14H6V3Zm8 0v5h4M9 13h6M9 17h5" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round"/></svg>
-							{:else if folderIcon(f.name) === 'alert'}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M12 9v4m0 4h.01M10.3 4.5 3.4 17a2 2 0 0 0 1.8 3h13.6a2 2 0 0 0 1.8-3L13.7 4.5a2 2 0 0 0-3.4 0Z" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg>
-							{:else}<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M4 7h16M9 11v6m6-6v6M6 7l1 14h10l1-14M9 7l1-4h4l1-4" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>{/if}
-							<span class="folder-name">{folderLabel(f.name)}</span>
-						</span>
-						{#if f.unread_count > 0}<span class="badge">{f.unread_count}</span>{/if}
-					</a>
-				{/each}
+			<nav>
+				{#each overflowFolders as f (f.name)}{@render folderLink(f)}{/each}
 			</nav>
-			<div class="sheet-divider"></div>
-			<div class="sheet-language">
-				<LanguagePicker locale={data.locale as Locale} />
-			</div>
-			<nav class="sheet-secondary">
-				<a class="folder" href="/settings" onclick={closeMobileMenu}>
-					<span class="folder-main">
-						<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M12 15.5a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z" stroke="currentColor" stroke-width="1.7"/><path d="m19.4 15 .1.1 1.1 1.7-2.8 2.8-1.7-1.1-.1-.1a8 8 0 0 1-2 .8V21h-4v-2.4a8 8 0 0 1-2-.8l-.1.1-1.7 1.1-2.8-2.8 1.1-1.7.1-.1a8 8 0 0 1-.8-2H3V8.5h2.4a8 8 0 0 1 .8-2l-.1-.1L5 4.7l2.8-2.8L9.5 3l.1.1a8 8 0 0 1 2-.8V0h4v2.4a8 8 0 0 1 2 .8l.1-.1L19.4 2l2.8 2.8-1.1 1.7-.1.1a8 8 0 0 1 .8 2H24v4h-2.4a8 8 0 0 1-.8 2Z" stroke="currentColor" stroke-width="1.3" stroke-linejoin="round" transform="scale(.82) translate(2.6 2.6)"/></svg>
-						<span class="folder-name">{tt('nav.settings')}</span>
-					</span>
-				</a>
-				<a class="folder" href="/api-docs" onclick={closeMobileMenu}>
-					<span class="folder-main">
-						<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="m8 7 5-5 5 5M13 2v14M5 13v6a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2v-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"/></svg>
-						<span class="folder-name">{tt('nav.apiReference')}</span>
-					</span>
-				</a>
-				<form method="POST" action="/logout" class="sheet-logout">
-					<button type="submit" class="folder">
-						<span class="folder-main">
-							<svg class="nav-icon" viewBox="0 0 24 24" fill="none"><path d="M14 4h-7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h7M16 8l4 4-4 4M20 12H10" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/></svg>
-							<span class="folder-name">{tt('common.signOut')}</span>
-						</span>
-					</button>
-				</form>
-			</nav>
+			<nav>{@render utilityLinks()}</nav>
 		</div>
 	{/if}
 </div>
 
+<svelte:window onkeydown={(event) => { if (event.key === 'Escape') closeMobileMenu(); }} />
+
 <style>
 	.app {
-		/* Lock the shell to the viewport so the sidebar never stretches or scrolls. */
-		position: relative;
+		display: flex;
+		flex-direction: column;
 		height: 100vh;
 		height: 100dvh;
 		overflow: hidden;
-		display: flex;
-		flex-direction: column;
-		background: var(--bg-primary);
-		isolation: isolate;
-	}
-
-	/* Let the background video show through every surface in the mail app:
-	 * thin the shared theme surface tokens down to translucent, scoped to
-	 * this subtree only (theme.css keeps them opaque for landing/auth, and
-	 * every child component already reads these same var names, so no
-	 * other file needs touching). Capture the opaque originals under
-	 * --mail-bg-* on :root first — redefining --bg-primary in terms of
-	 * itself on the same element would be a circular var() reference. */
-	:global(:root) {
-		--mail-bg-primary: var(--bg-primary);
-		--mail-bg-secondary: var(--bg-secondary);
-		--mail-bg-card: var(--bg-card);
-		--mail-bg-elevated: var(--bg-elevated);
-		--mail-border: var(--border);
-	}
-	:global(.app) {
-		--bg-primary: color-mix(in srgb, var(--mail-bg-primary) 55%, transparent);
-		--bg-secondary: color-mix(in srgb, var(--mail-bg-secondary) 55%, transparent);
-		--bg-card: color-mix(in srgb, var(--mail-bg-card) 60%, transparent);
-		--bg-elevated: color-mix(in srgb, var(--mail-bg-elevated) 60%, transparent);
-		/* Kept much more opaque than the fills: a hairline divider that fades
-		 * in and out with whatever the background video happens to be
-		 * showing is illegible, not atmospheric. */
-		--border: color-mix(in srgb, var(--mail-border) 92%, transparent);
-	}
-
-	:global(.app .bg-video) {
-		position: fixed;
-		z-index: -1;
+		background: var(--md-background);
+		/* Landscape notches in the installed app. */
+		padding-inline: env(safe-area-inset-left, 0px) env(safe-area-inset-right, 0px);
 	}
 
 	.topbar {
 		position: sticky;
 		top: 0;
 		z-index: 50;
-		backdrop-filter: blur(12px);
-		-webkit-backdrop-filter: blur(12px);
-		background: var(--glass-topbar);
-		border-bottom: 1px solid var(--border);
-		display: flex;
+		display: grid;
+		grid-template-columns: var(--sidebar-width) minmax(0, 720px) 1fr;
 		align-items: center;
-		justify-content: space-between;
-		padding: 0 var(--space-6);
-		height: var(--header-height);
-		transition: box-shadow var(--transition-base), background var(--transition-base);
-	}
-	.topbar.scrolled {
-		box-shadow: 0 8px 24px -10px rgba(0, 0, 0, 0.55), 0 1px 0 var(--border);
+		flex: none;
+		height: calc(var(--header-height) + env(safe-area-inset-top, 0px));
+		padding: env(safe-area-inset-top, 0px) var(--space-4) 0 0;
+		background: var(--md-background);
 	}
 
 	.brand {
 		display: inline-flex;
-		min-width: 0;
 		align-items: center;
+		justify-self: start;
 		gap: var(--space-3);
+		min-width: 0;
+		padding-left: var(--space-5);
 	}
-
 	.logo-mark {
-		width: 40px;
-		height: 40px;
+		width: 36px;
+		height: 36px;
 		border-radius: var(--radius-sm);
-		object-fit: cover;
-		border: 1px solid var(--accent-ring);
 	}
-
 	.brand-name {
-		font-size: 15px;
-		font-weight: 700;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
+		overflow: hidden;
+		font-size: 20px;
+		white-space: nowrap;
+		text-overflow: ellipsis;
 	}
 
 	.top-search {
-		width: min(34vw, 440px);
-		min-width: 180px;
 		display: flex;
 		align-items: center;
-		gap: 9px;
-		margin: 0 var(--space-5);
-		padding: 0 11px;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		background: color-mix(in srgb, var(--bg-card) 72%, transparent);
-		transition: border-color var(--transition-fast), background var(--transition-fast);
+		gap: var(--space-3);
+		height: 48px;
+		padding: 0 var(--space-2) 0 var(--space-4);
+		border-radius: var(--radius-full);
+		background: var(--md-surface-container-high);
+		color: var(--md-on-surface-variant);
 	}
-
 	.top-search:focus-within {
-		border-color: var(--accent);
-		background: var(--bg-card);
+		background: var(--md-panel);
+		box-shadow: var(--md-elevation-1);
 	}
-
-	.top-search svg {
-		width: 17px;
-		height: 17px;
-		flex: none;
-		color: var(--text-muted);
-	}
-	.top-search input {
-		width: 100%;
+	.top-search input:not([type='checkbox']):not([type='radio']) {
+		flex: 1;
 		min-width: 0;
-		height: 38px;
+		height: 100%;
 		padding: 0;
 		border: 0;
-		background: transparent;
-		font-size: 13px;
-	}
-	.top-search input:focus {
-		border: 0;
-	}
-	.clear-search {
-		display: grid;
-		place-items: center;
-		width: 22px;
-		height: 22px;
-		flex: none;
-		border-radius: 50%;
-		color: var(--text-muted);
-		font-size: 18px;
-	}
-	.clear-search:hover {
-		background: var(--bg-elevated);
-		color: var(--text-primary);
-	}
-	.mobile-search {
-		display: none;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		border-radius: var(--radius-md);
-		color: var(--text-secondary);
-	}
-	.mobile-search:hover {
-		background: var(--accent-subtle);
-		color: var(--accent);
-	}
-	.mobile-menu-btn {
-		display: none;
-		place-items: center;
-		width: 40px;
-		height: 40px;
-		border-radius: var(--radius-md);
-		background: transparent;
-		color: var(--text-secondary);
-		cursor: pointer;
-		transition: background var(--transition-fast);
-	}
-	.mobile-menu-btn:hover {
-		background: var(--accent-subtle);
-		color: var(--accent);
-	}
-	.mobile-menu-btn svg {
-		width: 19px;
-		height: 19px;
+		box-shadow: none;
+		font-size: 16px;
 	}
 
 	.actions {
 		display: flex;
-		min-width: 0;
 		align-items: center;
-		gap: var(--space-4);
+		justify-self: end;
+		gap: var(--space-1);
 	}
-
-	.me {
-		display: inline-flex;
-		min-width: 0;
-		align-items: center;
-		gap: var(--space-3);
+	.mobile-search {
+		display: none;
 	}
-
-	.email {
-		max-width: 180px;
-		overflow: hidden;
-		font-size: 12px;
-		text-overflow: ellipsis;
-		white-space: nowrap;
-		color: var(--text-muted);
+	.account {
+		width: 32px;
+		height: 32px;
+		margin-left: var(--space-2);
 	}
-
-	.compose-btn svg { width: 16px; height: 16px; }
 
 	.layout {
-		flex: 1;
 		display: grid;
-		grid-template-columns: var(--sidebar-width) 1fr;
+		flex: 1;
+		grid-template-columns: var(--sidebar-width) minmax(0, 1fr);
 		min-height: 0;
-		height: calc(100dvh - var(--header-height));
-		overflow: hidden;
 	}
 
 	.sidebar {
-		border-right: 1px solid var(--border);
-		background: var(--bg-secondary);
-		padding: var(--space-4);
 		display: flex;
 		flex-direction: column;
-		justify-content: space-between;
+		gap: var(--space-4);
 		min-height: 0;
+		padding: var(--space-2) var(--space-3) var(--space-3);
 		overflow-y: auto;
 		overscroll-behavior: contain;
+	}
+
+	.compose {
+		display: inline-flex;
+		align-items: center;
+		align-self: flex-start;
+		gap: var(--space-3);
+		min-height: 56px;
+		padding: 0 var(--space-6) 0 var(--space-4);
+		border-radius: var(--radius-lg);
+		background: var(--md-primary-container);
+		color: var(--md-on-primary-container);
+		font-weight: 500;
+		box-shadow: var(--md-elevation-1);
+		transition: box-shadow var(--transition-base);
+	}
+	.compose:hover {
+		box-shadow: var(--md-elevation-2);
 	}
 
 	nav {
@@ -543,411 +429,377 @@
 		flex-direction: column;
 		gap: 2px;
 	}
-
-	.folder-main,
-	.footer-link {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
+	form {
+		margin: 0;
 	}
 
-	.nav-icon {
-		width: 17px;
-		height: 17px;
-		flex: none;
-	}
-
-	.folder {
-		position: relative;
+	.nav-item {
 		display: flex;
 		align-items: center;
-		justify-content: space-between;
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
-		color: var(--text-secondary);
-		font-size: 14px;
-		transition: all var(--transition-fast);
-	}
-
-	/* Folder "cursor" — terminal-style left bar that appears on hover and
-	 * locks in for the active route. Pure CSS, no JS, no extra DOM. */
-	.folder::before {
-		content: '';
-		position: absolute;
-		left: 0;
-		top: 6px;
-		bottom: 6px;
-		width: 2px;
-		background: var(--accent);
-		transform: scaleY(0);
-		transform-origin: center;
-		transition: transform var(--transition-base) var(--ease-snap);
-	}
-	.folder:hover::before { transform: scaleY(0.6); }
-	.folder:hover {
-		background: var(--accent-subtle);
-		color: var(--text-primary);
-		transform: translateX(2px);
-	}
-	.folder.active {
-		background: var(--accent-subtle);
-		color: var(--accent);
-	}
-	.folder.active::before { transform: scaleY(1); }
-	.folder.active:hover { transform: none; }
-
-	.badge {
-		background: var(--accent);
-		color: white;
-		font-size: 11px;
-		padding: 0 var(--space-2);
+		gap: var(--space-3);
+		width: 100%;
+		min-height: 44px;
+		padding: 0 var(--space-4);
 		border-radius: var(--radius-full);
-		min-width: 20px;
+		color: var(--md-on-surface-variant);
+		font-size: 14px;
+		font-weight: 500;
+		text-align: left;
+		cursor: pointer;
+		transition: background-color var(--transition-base);
+	}
+	.nav-item:hover {
+		background: var(--md-hover);
+	}
+	.nav-item.active {
+		background: var(--md-secondary-container);
+		color: var(--md-on-secondary-container);
+		font-weight: 700;
+	}
+	.indicator {
+		position: relative;
+		display: grid;
+		place-items: center;
+	}
+	.label {
+		flex: 1;
+		min-width: 0;
+		overflow: hidden;
+		white-space: nowrap;
+		text-overflow: ellipsis;
+	}
+	.count {
+		font-size: 12px;
+	}
+	.dot-badge {
+		display: none;
+		position: absolute;
+		top: -6px;
+		left: 14px;
+		min-width: 16px;
+		height: 16px;
+		padding: 0 4px;
+		border-radius: var(--radius-full);
+		background: var(--md-error);
+		color: var(--md-on-error);
+		font-size: 11px;
+		font-weight: 500;
+		line-height: 16px;
 		text-align: center;
 	}
 
 	.sidebar-footer {
-		border-top: 1px solid var(--border);
+		margin-top: auto;
 		padding-top: var(--space-3);
-		display: flex;
-		flex-direction: column;
+		border-top: 1px solid var(--md-outline-variant);
+	}
+	.account-line {
+		display: grid;
 		gap: 2px;
-	}
-
-	.footer-link {
+		padding: var(--space-3) var(--space-4) 0;
+		color: var(--md-outline);
 		font-size: 12px;
-		color: var(--text-muted);
-		padding: var(--space-2) var(--space-3);
-		border-radius: var(--radius-md);
 	}
-
-	.sidebar-footer :global(.build-info) {
-		margin-top: var(--space-2);
-		padding: var(--space-2) var(--space-3);
-	}
-
-	.footer-link:hover {
-		background: var(--accent-subtle);
-	}
-
-	.footer-link button {
-		display: inline-flex;
-		align-items: center;
-		gap: 10px;
-		font: inherit;
-		color: inherit;
-		background: transparent;
-		border: 0;
-		padding: 0;
-		cursor: pointer;
-		width: 100%;
-		text-align: left;
+	.account-line span {
+		overflow: hidden;
+		text-overflow: ellipsis;
+		white-space: nowrap;
 	}
 
 	.main {
 		min-width: 0;
 		min-height: 0;
+		margin: 0 var(--space-4) var(--space-4) 0;
 		overflow: auto;
+		border-radius: var(--radius-lg);
+		background: var(--md-panel);
 	}
 
-	/* Page transition */
-		.app.transitioning .main {
-			animation: page-fade-in 180ms var(--ease-out);
-		}
-		@keyframes page-fade-in {
-			from { opacity: 0.7; transform: translateY(6px); }
-			to { opacity: 1; transform: translateY(0); }
-		}
-
-		/* Bottom navigation — hidden on desktop, slides in on mobile */
-		.bottom-nav {
-			display: none;
-		}
-
+	.fab,
+	.bottom-nav,
+	.sheet,
 	.sheet-scrim {
 		display: none;
 	}
 
-	.sheet {
-		display: none;
-	}
-
-	@media (max-width: 760px) {
-		.app {
-			height: auto;
-			min-height: 100vh;
-			overflow: visible;
-		}
-
+	/* Medium widths (tablets, narrow desktop windows): navigation rail. */
+	@media (max-width: 1099px) {
 		.topbar {
-			padding: 0 var(--space-3);
-			gap: var(--space-2);
+			grid-template-columns: auto minmax(0, 1fr) auto;
+			gap: var(--space-4);
 		}
-
-		.top-search {
-			display: none;
+		.brand {
+			padding-left: var(--space-5);
 		}
-
 		.brand-name {
 			display: none;
 		}
-
-		.email {
-			display: none;
-		}
-
-		.me :global(.picker) {
-			display: none;
-		}
-
-		.compose-btn span {
-			display: none;
-		}
-
-		.compose-btn {
-			padding: 0;
-			width: 40px;
-			height: 40px;
-			justify-content: center;
-		}
-
-		.mobile-search,
-		.mobile-menu-btn {
-			display: grid;
-		}
-
-		.actions {
-			gap: 6px;
-		}
-
 		.layout {
-			display: flex;
-			flex-direction: column;
-			height: auto;
-			overflow: visible;
-			padding-bottom: calc(72px + env(safe-area-inset-bottom, 0px));
+			grid-template-columns: var(--rail-width) minmax(0, 1fr);
 		}
+		.sidebar {
+			align-items: center;
+			padding-inline: var(--space-1);
+		}
+		.compose {
+			justify-content: center;
+			align-self: center;
+			width: 56px;
+			padding: 0;
+		}
+		.compose .label,
+		.count,
+		.account-line {
+			display: none;
+		}
+		.sidebar nav,
+		.sidebar-footer {
+			width: 100%;
+		}
+		.sidebar .nav-item {
+			flex-direction: column;
+			justify-content: center;
+			gap: 4px;
+			min-height: 56px;
+			padding: 4px 0;
+			border-radius: var(--radius-lg);
+			font-size: 12px;
+			text-align: center;
+		}
+		.sidebar .nav-item:hover,
+		.sidebar .nav-item.active {
+			background: transparent;
+		}
+		.sidebar .indicator {
+			width: 56px;
+			height: 32px;
+			border-radius: var(--radius-full);
+		}
+		.sidebar .nav-item:hover .indicator {
+			background: var(--md-hover);
+		}
+		.sidebar .nav-item.active .indicator {
+			background: var(--md-secondary-container);
+		}
+		.sidebar .label {
+			flex: none;
+			max-width: 100%;
+		}
+		.sidebar .dot-badge {
+			display: block;
+			left: 30px;
+			top: 0;
+		}
+	}
 
+	/* Short rail windows: utility links drop to icons so Sign out stays in view. */
+	@media (min-width: 761px) and (max-width: 1099px) and (max-height: 820px) {
+		.sidebar {
+			gap: var(--space-2);
+		}
+		.sidebar .nav-item {
+			min-height: 48px;
+		}
+		.sidebar-footer .nav-item {
+			min-height: 36px;
+		}
+		.sidebar-footer .label {
+			display: none;
+		}
+	}
+
+	/* Compact: the document scrolls, navigation moves to the bottom. */
+	@media (max-width: 760px) {
+		.app {
+			height: auto;
+			min-height: 100dvh;
+			overflow: visible;
+		}
+		.topbar {
+			grid-template-columns: minmax(0, 1fr) auto;
+			gap: var(--space-2);
+			padding-right: var(--space-2);
+		}
+		.topbar.scrolled {
+			background: var(--md-surface-container);
+		}
+		.brand {
+			padding-left: var(--space-4);
+		}
+		.brand-name {
+			display: inline;
+		}
+		.top-search,
 		.sidebar {
 			display: none;
 		}
-
+		.mobile-search {
+			display: inline-grid;
+		}
+		.layout {
+			display: block;
+			padding-bottom: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+		}
 		.main {
-			flex: 1;
-			min-width: 0;
+			min-height: calc(100dvh - var(--header-height) - var(--bottom-nav-height));
+			margin: 0;
 			overflow: visible;
+			border-radius: var(--radius-lg) var(--radius-lg) 0 0;
+		}
+
+		.fab {
+			position: fixed;
+			right: calc(var(--space-4) + env(safe-area-inset-right, 0px));
+			bottom: calc(var(--bottom-nav-height) + var(--space-4) + env(safe-area-inset-bottom, 0px));
+			z-index: 44;
+			display: grid;
+			place-items: center;
+			width: 56px;
+			height: 56px;
+			border-radius: var(--radius-lg);
+			background: var(--md-primary-container);
+			color: var(--md-on-primary-container);
+			box-shadow: var(--md-elevation-3);
 		}
 
 		.bottom-nav {
-			display: grid;
-			grid-template-columns: repeat(3, minmax(0, 1fr));
-			gap: 2px;
 			position: fixed;
+			right: 0;
 			bottom: 0;
 			left: 0;
-			right: 0;
 			z-index: 45;
-			padding: 6px 6px calc(env(safe-area-inset-bottom, 0px) + 6px);
-			background: var(--glass-bottom);
-			backdrop-filter: blur(16px);
-			-webkit-backdrop-filter: blur(16px);
-			border-top: 1px solid var(--border);
-			box-shadow: 0 -10px 30px rgba(0, 0, 0, 0.4);
+			display: grid;
+			grid-template-columns: repeat(4, minmax(0, 1fr));
+			gap: 0;
+			height: calc(var(--bottom-nav-height) + env(safe-area-inset-bottom, 0px));
+			padding: 12px env(safe-area-inset-right, 0px) env(safe-area-inset-bottom, 0px)
+				env(safe-area-inset-left, 0px);
+			background: var(--md-background);
 		}
-		.bottom-item {
-			position: relative;
-			display: flex;
+		.bottom-nav .nav-item {
 			flex-direction: column;
-			align-items: center;
-			gap: 3px;
-			padding: 8px 4px;
-			border-radius: var(--radius-md);
-			color: var(--text-muted);
-			font-size: 10px;
-			font-weight: 500;
-			letter-spacing: 0.04em;
+			justify-content: flex-start;
+			gap: 4px;
+			min-height: 56px;
+			padding: 0 2px;
+			border-radius: 0;
+			font-size: 12px;
 			text-align: center;
-			cursor: pointer;
-			transition: color var(--transition-fast);
 		}
-		.bottom-item:hover,
-		.bottom-item.active {
-			color: var(--accent);
+		.bottom-nav .nav-item:hover,
+		.bottom-nav .nav-item.active {
+			background: transparent;
+			color: var(--md-on-surface);
 		}
-		.bottom-item svg {
-			width: 21px;
-			height: 21px;
+		.bottom-nav .indicator {
+			width: 64px;
+			height: 32px;
+			border-radius: var(--radius-full);
+		}
+		.bottom-nav .nav-item.active .indicator {
+			background: var(--md-secondary-container);
+			color: var(--md-on-secondary-container);
+		}
+		.bottom-nav .label {
 			flex: none;
+			max-width: 100%;
 		}
-		.bottom-item span {
-			line-height: 1.1;
+		.bottom-nav .count {
+			display: none;
 		}
-		.bottom-badge {
-			position: absolute;
-			top: 2px;
-			right: 14px;
-			min-width: 16px;
-			height: 16px;
-			padding: 0 5px;
-			border-radius: 999px;
-			background: var(--accent);
-			color: white;
-			font-size: 9px;
-			font-weight: 700;
-			line-height: 16px;
-			text-align: center;
+		.bottom-nav .dot-badge {
+			display: block;
+			left: 34px;
+			top: 0;
 		}
 
-		/* Sheet */
 		.sheet-scrim {
-			display: block;
 			position: fixed;
 			inset: 0;
 			z-index: 60;
-			border: 0;
-			background: rgba(0, 0, 0, 0.5);
-			animation: scrim-fade var(--transition-base) ease-out;
+			display: block;
+			background: var(--md-scrim);
 		}
 		.sheet {
-			display: flex;
-			flex-direction: column;
 			position: fixed;
+			right: 0;
 			bottom: 0;
 			left: 0;
-			right: 0;
 			z-index: 70;
-			max-height: 80dvh;
-			padding: 8px 14px calc(env(safe-area-inset-bottom, 0px) + 14px);
-			background: var(--bg-secondary);
-			border-top-left-radius: var(--radius-md);
-			border-top-right-radius: var(--radius-md);
-			border-top: 1px solid var(--border);
-			box-shadow: 0 -10px 50px rgba(0, 0, 0, 0.5);
-			animation: sheet-up var(--transition-spring);
+			display: flex;
+			flex-direction: column;
+			gap: var(--space-2);
+			max-height: 85dvh;
+			padding: var(--space-4) var(--space-3) calc(env(safe-area-inset-bottom, 0px) + var(--space-3));
+			overflow-y: auto;
 			overscroll-behavior: contain;
+			border-radius: var(--radius-xl) var(--radius-xl) 0 0;
+			background: var(--md-surface-container-low);
+			box-shadow: var(--md-elevation-3);
+			animation: sheet-up 300ms var(--ease-emphasized);
+		}
+		.sheet nav + nav {
+			padding-top: var(--space-2);
+			border-top: 1px solid var(--md-outline-variant);
+		}
+		.sheet .nav-item {
+			min-height: 48px;
 		}
 		.sheet-grip {
-			width: 40px;
+			flex: none;
+			width: 32px;
 			height: 4px;
-			margin: 0 auto 12px;
-			border-radius: 999px;
-			background: var(--border-hover);
-			opacity: 0.7;
+			margin: 0 auto var(--space-2);
+			border-radius: var(--radius-full);
+			background: var(--md-outline);
 		}
 		.sheet-account {
 			display: flex;
 			align-items: center;
-			gap: 12px;
-			padding: 6px 4px 14px;
-			border-bottom: 1px solid var(--border);
+			gap: var(--space-3);
+			padding: 0 var(--space-4) var(--space-3);
+			border-bottom: 1px solid var(--md-outline-variant);
 		}
-		.sheet-avatar {
+		.sheet-account div {
 			display: grid;
-			place-items: center;
-			width: 40px;
-			height: 40px;
-			border-radius: var(--radius-sm);
-			background: var(--accent-subtle);
-			color: var(--accent);
-			font-weight: 700;
+			min-width: 0;
 		}
-		.sheet-account div { display: grid; gap: 2px; min-width: 0; }
-		.sheet-account strong {
-			font-size: 14px;
-			font-weight: 600;
+		.sheet-account strong,
+		.sheet-account div span {
 			overflow: hidden;
 			text-overflow: ellipsis;
 			white-space: nowrap;
 		}
-		.sheet-account span {
-			font-size: 11px;
-			color: var(--text-muted);
-			overflow: hidden;
-			text-overflow: ellipsis;
-			white-space: nowrap;
+		.sheet-account div span {
+			color: var(--md-on-surface-variant);
+			font-size: 12px;
 		}
-		.sheet-folders,
-		.sheet-secondary {
-			display: flex;
-			flex-direction: column;
-			gap: 2px;
-			padding: 8px 0;
-			overflow-y: auto;
-			overscroll-behavior: contain;
+	}
+
+	/* Writing is a task of its own: give it the whole phone screen so Send stays
+	 * reachable above the keyboard. */
+	@media (max-width: 760px) {
+		.composing .bottom-nav {
+			display: none;
 		}
-		.sheet-folders {
-			max-height: 40vh;
+		.composing .layout {
+			padding-bottom: 0;
 		}
-		.sheet-divider {
-			height: 1px;
-			margin: 4px 0;
-			background: var(--border);
+		.composing .main {
+			min-height: calc(100dvh - var(--header-height));
 		}
-		.sheet-language {
-			padding: 8px 12px;
-		}
-		.sheet-language :global(.picker) {
-			width: 100%;
-			min-height: 44px;
-			justify-content: center;
-			font-size: 13px;
-		}
-		.sheet .folder {
-			min-height: 44px;
-			padding: 10px 12px;
-			font-size: 15px;
-		}
-		.sheet .folder .nav-icon { width: 19px; height: 19px; }
-		.sheet-logout { margin: 0; }
-		.sheet-logout button.folder {
-			width: 100%;
-			padding: 10px 12px;
-			background: transparent;
-			border: 0;
-			color: inherit;
-			font: inherit;
-			text-align: left;
-			cursor: pointer;
+	}
+
+	/* With the keyboard up, the viewport is short: hand the space to the field. */
+	@media (max-width: 760px) {
+		:global(.app:has(.main input:not([type='checkbox']):focus, .main textarea:focus) :is(.bottom-nav, .fab)) {
+			display: none;
 		}
 	}
 
 	@keyframes sheet-up {
-		from { transform: translateY(100%); }
-		to { transform: translateY(0); }
-	}
-	@keyframes scrim-fade {
-		from { opacity: 0; }
-		to { opacity: 1; }
-	}
-
-	@media (prefers-reduced-motion: reduce) {
-		.sheet,
-		.sheet-scrim { animation: none; }
-	}
-
-	@media (max-width: 980px) and (min-width: 761px) {
-		.topbar {
-			padding: 0 var(--space-4);
-		}
-		.brand-name {
-			display: none;
-		}
-		.email {
-			max-width: 120px;
-		}
-		.top-search {
-			min-width: 160px;
-			margin: 0 var(--space-3);
-		}
-		.actions {
-			gap: var(--space-2);
-		}
-	}
-
-	@media (max-width: 420px) {
-		.logo-mark {
-			width: 34px;
-			height: 34px;
+		from {
+			transform: translateY(100%);
 		}
 	}
 </style>

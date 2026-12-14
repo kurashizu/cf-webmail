@@ -55,7 +55,6 @@ const zhTW: Dict = {
 	'nav.starred': '已加星號',
 	'nav.sent': '已寄出',
 	'nav.drafts': '草稿',
-	'nav.junk': '垃圾信件',
 	'nav.trash': '垃圾桶',
 	'nav.folders': '資料夾',
 	'nav.foldersMenu': '資料夾選單',
@@ -262,7 +261,6 @@ const zhTW: Dict = {
 	'search.folderInbox': '收件匣',
 	'search.folderSent': '已寄出',
 	'search.folderDrafts': '草稿',
-	'search.folderJunk': '垃圾信件',
 	'search.folderTrash': '垃圾桶',
 	'search.statusLabel': '狀態',
 	'search.statusAny': '已讀或未讀',
@@ -510,6 +508,12 @@ const zhTW: Dict = {
 	'theme.dark': '深色',
 	'theme.light': '淺色',
 
+	'theme.system': '跟隨系統',
+	'settings.appearanceHeading': '外觀',
+	'settings.appearanceSubtitle': '主題與顯示語言。',
+	'error.notFoundTitle': '找不到頁面',
+	'error.notFoundBody': '您造訪的頁面不存在或已移動。',
+	'error.title': '發生錯誤',
 	// ─── storage banner ───────────────────────────────────────────────────
 	'storage.banner.dismiss': '關閉儲存提醒',
 	'storage.banner.headingHigh': '信箱空間即將用盡',

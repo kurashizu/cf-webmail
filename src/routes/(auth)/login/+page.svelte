@@ -50,7 +50,7 @@
 		</label>
 
 		{#if form?.error}
-			<div class="error">{form.error}</div>
+			<div class="alert error" role="alert">{form.error}</div>
 		{/if}
 
 		<button type="submit" class="btn btn-primary submit">{tt('auth.signInCta')}</button>
@@ -61,24 +61,6 @@
 
 <style>
 	.form { display: flex; flex-direction: column; gap: var(--space-4); }
-	.field { display: flex; flex-direction: column; gap: var(--space-2); }
-	.field span {
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--text-secondary);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-	}
-	.field input { width: 100%; padding: var(--space-3) var(--space-4); font-size: 14px; }
-	.submit { justify-content: center; padding: var(--space-3); font-weight: 600; margin-top: var(--space-2); }
-	.error {
-			padding: var(--space-3);
-			border-radius: var(--radius-md);
-			background: var(--color-danger-subtle);
-			border: 1px solid var(--color-danger-border);
-			color: var(--color-danger);
-			font-size: 13px;
-		}
 	.hint { text-align: center; font-size: 13px; color: var(--text-secondary); margin: 0; }
 	.hint a { color: var(--accent); }
 	.footer-row {
@@ -90,7 +72,11 @@
 		width: 100%;
 	}
 	.footer-text {
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--text-secondary);
+	}
+
+	.submit {
+		margin-top: var(--space-2);
 	}
 </style>

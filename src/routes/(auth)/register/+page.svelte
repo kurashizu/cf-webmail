@@ -181,12 +181,12 @@
 				{#if data.turnstileSiteKey}
 					<div class="turnstile-wrap" bind:this={turnstileContainer}></div>
 				{:else}
-					<div class="error">{tt('auth.turnstileMissing')}</div>
+					<div class="alert error" role="alert">{tt('auth.turnstileMissing')}</div>
 				{/if}
 			{/if}
 
 			{#if form?.error}
-				<div class="error">{form.error}</div>
+				<div class="alert error" role="alert">{form.error}</div>
 			{/if}
 
 			<button type="submit" class="btn btn-primary submit" disabled={submitting}>
@@ -216,39 +216,6 @@
 
 <style>
 	.form { display: flex; flex-direction: column; gap: var(--space-4); }
-	.field { display: flex; flex-direction: column; gap: var(--space-2); }
-	.field span {
-		font-size: 12px;
-		font-weight: 500;
-		color: var(--text-secondary);
-		letter-spacing: 0.05em;
-		text-transform: uppercase;
-	}
-	.field input,
-	.field textarea { width: 100%; padding: var(--space-3) var(--space-4); font-size: 14px; }
-	.field textarea { resize: vertical; font-family: inherit; }
-	.field small { font-size: 11px; color: var(--text-secondary); line-height: 1.5; }
-	.addr {
-		display: flex;
-		align-items: stretch;
-		border: 1px solid var(--border);
-		border-radius: var(--radius-md);
-		overflow: hidden;
-	}
-	.addr input {
-		border: 0;
-		border-radius: 0;
-		flex: 1;
-	}
-	.addr input:focus { outline: none; }
-	.addr .suffix {
-		display: grid;
-		place-items: center;
-		padding: 0 var(--space-3);
-		background: var(--bg-elevated);
-		color: var(--text-secondary);
-		font-size: 13px;
-	}
 	.submit { justify-content: center; align-items: center; gap: var(--space-2); padding: var(--space-3); font-weight: 600; margin-top: var(--space-2); }
 	.submit:disabled { opacity: 0.8; cursor: default; }
 	.spinner {
@@ -274,17 +241,9 @@
 		line-height: 1.5;
 		text-wrap: balance;
 	}
-	.error {
-			padding: var(--space-3);
-			border-radius: var(--radius-md);
-			background: var(--color-danger-subtle);
-			border: 1px solid var(--color-danger-border);
-			color: var(--color-danger);
-			font-size: 13px;
-		}
 	.hint { text-align: center; font-size: 13px; color: var(--text-secondary); margin: 0; }
 	.hint a { color: var(--accent); }
-	.terms-hint { text-align: center; font-size: 11px; line-height: 1.5; color: var(--text-secondary); margin: 0; text-wrap: balance; }
+	.terms-hint { text-align: center; font-size: 12px; line-height: 1.5; color: var(--text-secondary); margin: 0; text-wrap: balance; }
 	.terms-hint a { color: var(--accent); }
 	.footer-row {
 		display: flex;
@@ -295,7 +254,7 @@
 		width: 100%;
 	}
 	.footer-text {
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--text-secondary);
 	}
 
@@ -311,17 +270,11 @@
 		padding: var(--space-2) var(--space-3);
 		font-size: 12px;
 		font-weight: 600;
-		letter-spacing: 0.02em;
 		color: var(--text-secondary);
 		background: transparent;
 		border: 0;
 		cursor: pointer;
 		transition: background var(--transition-fast), color var(--transition-fast);
-	}
-	.mode-toggle button:first-child { border-right: 1px solid var(--border); }
-	.mode-toggle button.active {
-		background: var(--accent-subtle);
-		color: var(--accent);
 	}
 
 	.turnstile-wrap { display: flex; justify-content: center; }
@@ -336,4 +289,45 @@
 	.pending h2 { margin: 0; font-size: 18px; font-weight: 700; color: var(--text-primary); }
 	.pending p { margin: 0; font-size: 14px; line-height: 1.6; color: var(--text-secondary); }
 	.pending .btn { margin-top: var(--space-2); }
+
+	.addr {
+		display: flex;
+		overflow: hidden;
+		border: 1px solid var(--md-outline);
+		border-radius: var(--radius-xs);
+	}
+	.addr:focus-within {
+		border-color: var(--md-primary);
+		box-shadow: inset 0 0 0 1px var(--md-primary);
+	}
+	.addr input:not([type='checkbox']):not([type='radio']) {
+		flex: 1;
+		min-width: 0;
+		min-height: 50px;
+		padding-inline: var(--space-4);
+		border: 0;
+		box-shadow: none;
+	}
+	.addr .suffix {
+		display: grid;
+		place-items: center;
+		padding: 0 var(--space-4) 0 var(--space-2);
+		color: var(--md-on-surface-variant);
+	}
+	.mode-toggle {
+		border-color: var(--md-outline);
+		border-radius: var(--radius-full);
+	}
+	.mode-toggle button {
+		min-height: 40px;
+		font-size: 14px;
+		font-weight: 500;
+	}
+	.mode-toggle button:first-child {
+		border-right: 1px solid var(--md-outline);
+	}
+	.mode-toggle button.active {
+		background: var(--md-secondary-container);
+		color: var(--md-on-secondary-container);
+	}
 </style>

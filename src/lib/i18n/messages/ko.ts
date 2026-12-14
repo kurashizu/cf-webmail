@@ -57,7 +57,6 @@ const ko: Dict = {
 	'nav.starred': '별표 표시',
 	'nav.sent': '보낸편지함',
 	'nav.drafts': '임시보관함',
-	'nav.junk': '스팸',
 	'nav.trash': '휴지통',
 	'nav.folders': '폴더',
 	'nav.foldersMenu': '폴더 메뉴',
@@ -268,7 +267,6 @@ const ko: Dict = {
 	'search.folderInbox': '받은편지함',
 	'search.folderSent': '보낸편지함',
 	'search.folderDrafts': '임시보관함',
-	'search.folderJunk': '스팸',
 	'search.folderTrash': '휴지통',
 	'search.statusLabel': '상태',
 	'search.statusAny': '읽음·읽지 않음 모두',
@@ -516,6 +514,12 @@ const ko: Dict = {
 	'theme.dark': '다크',
 	'theme.light': '라이트',
 
+	'theme.system': '시스템',
+	'settings.appearanceHeading': '화면',
+	'settings.appearanceSubtitle': '테마 및 표시 언어.',
+	'error.notFoundTitle': '페이지를 찾을 수 없습니다',
+	'error.notFoundBody': '찾으시는 페이지가 없거나 이동되었습니다.',
+	'error.title': '문제가 발생했습니다',
 	// ─── storage banner ───────────────────────────────────────────────────
 	'storage.banner.dismiss': '저장 용량 알림 닫기',
 	'storage.banner.headingHigh': '메일함 용량 부족',

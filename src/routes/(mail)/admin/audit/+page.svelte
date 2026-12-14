@@ -1,4 +1,5 @@
 <script lang="ts">
+	import Icon from '$lib/components/Icon.svelte';
 	import { onMount } from 'svelte';
 	import { formatDate } from '$lib/format';
 
@@ -64,126 +65,94 @@
 	<title>Audit log · KRSZ Mail</title>
 </svelte:head>
 
-<section class="page">
-	<header class="page-head">
-		<div>
-			<p class="eyebrow">Admin</p>
-			<h1>Audit log</h1>
-			<p class="subtitle">
-				Admin actions and user account/send events. Retained 90 days, then purged automatically
-				by the nightly maintenance job.
-			</p>
-		</div>
-		<a class="btn btn-ghost" href="/admin/users">← Users</a>
+<section class="mail-page">
+	<header class="list-toolbar">
+		<a class="back icon-btn" href="/admin/users" aria-label="Back to users" title="Back to users">
+			<Icon name="arrow_back" size={22} />
+		</a>
+		<h1>Audit log</h1>
 	</header>
 
-	<div class="toolbar">
-		<div class="filter-group">
-			<button
-				type="button"
-				class="filter-chip"
-				class:active={eventFilter === ''}
-				onclick={() => changeFilter('')}
-			>All events</button>
-			{#each eventTypes as type (type)}
+	<div class="page-body">
+		<p class="page-intro">
+			Admin actions and user account/send events. Retained 90 days, then purged automatically by the
+			nightly maintenance job.
+		</p>
+
+		<div class="toolbar">
+			<div class="filter-group">
 				<button
 					type="button"
 					class="filter-chip"
-					class:active={eventFilter === type}
-					onclick={() => changeFilter(type)}
-				>{eventLabel(type)}</button>
-			{/each}
-		</div>
-		<span class="total">{total} {total === 1 ? 'entry' : 'entries'}</span>
-	</div>
-
-	{#if error}
-		<div class="notice error" role="alert">{error}</div>
-	{:else if loading}
-		<div class="loading">Loading…</div>
-	{:else if !entries.length}
-		<div class="empty">No audit entries yet.</div>
-	{:else}
-		<div class="table-wrap">
-			<table>
-				<thead>
-					<tr>
-						<th>When</th>
-						<th>Event</th>
-						<th>Actor</th>
-						<th>Target</th>
-						<th>Detail</th>
-						<th>IP</th>
-					</tr>
-				</thead>
-				<tbody>
-					{#each entries as entry (entry.id)}
-						<tr>
-							<td class="when" title={new Date(entry.created_at).toISOString()}>
-								{formatDate(entry.created_at)}
-							</td>
-							<td><span class={eventClass(entry.event)}>{eventLabel(entry.event)}</span></td>
-							<td class="actor">{entry.actor_email || '—'}</td>
-							<td class="target">{entry.target_email || '—'}</td>
-							<td class="detail">
-								{#if entry.detail}
-									<code title={JSON.stringify(entry.detail)}>{JSON.stringify(entry.detail)}</code>
-								{:else}
-									—
-								{/if}
-							</td>
-							<td class="ip">{entry.ip || '—'}</td>
-						</tr>
-					{/each}
-				</tbody>
-			</table>
-		</div>
-
-		{#if totalPages > 1}
-			<div class="pager">
-				<button type="button" disabled={page <= 0} onclick={() => goToPage(page - 1)}>‹ Prev</button>
-				<span>Page {page + 1} of {totalPages}</span>
-				<button type="button" disabled={page >= totalPages - 1} onclick={() => goToPage(page + 1)}>Next ›</button>
+					class:active={eventFilter === ''}
+					onclick={() => changeFilter('')}
+				>All events</button>
+				{#each eventTypes as type (type)}
+					<button
+						type="button"
+						class="filter-chip"
+						class:active={eventFilter === type}
+						onclick={() => changeFilter(type)}
+					>{eventLabel(type)}</button>
+				{/each}
 			</div>
+			<span class="total">{total} {total === 1 ? 'entry' : 'entries'}</span>
+		</div>
+
+		{#if error}
+			<div class="alert error" role="alert">{error}</div>
+		{:else if loading}
+			<div class="loading">Loading…</div>
+		{:else if !entries.length}
+			<div class="empty">No audit entries yet.</div>
+		{:else}
+			<div class="table-wrap">
+				<table>
+					<thead>
+						<tr>
+							<th>When</th>
+							<th>Event</th>
+							<th>Actor</th>
+							<th>Target</th>
+							<th>Detail</th>
+							<th>IP</th>
+						</tr>
+					</thead>
+					<tbody>
+						{#each entries as entry (entry.id)}
+							<tr>
+								<td class="when" title={new Date(entry.created_at).toISOString()}>
+									{formatDate(entry.created_at)}
+								</td>
+								<td><span class={eventClass(entry.event)}>{eventLabel(entry.event)}</span></td>
+								<td class="actor">{entry.actor_email || '—'}</td>
+								<td class="target">{entry.target_email || '—'}</td>
+								<td class="detail">
+									{#if entry.detail}
+										<code title={JSON.stringify(entry.detail)}>{JSON.stringify(entry.detail)}</code>
+									{:else}
+										—
+									{/if}
+								</td>
+								<td class="ip">{entry.ip || '—'}</td>
+							</tr>
+						{/each}
+					</tbody>
+				</table>
+			</div>
+
+			{#if totalPages > 1}
+				<div class="pager">
+					<button type="button" disabled={page <= 0} onclick={() => goToPage(page - 1)}>‹ Prev</button>
+					<span>Page {page + 1} of {totalPages}</span>
+					<button type="button" disabled={page >= totalPages - 1} onclick={() => goToPage(page + 1)}>Next ›</button>
+				</div>
+			{/if}
 		{/if}
-	{/if}
+	</div>
 </section>
 
 <style>
-	.page {
-		width: min(100%, 1180px);
-		margin: 0 auto;
-		padding: var(--space-6);
-	}
-	.page-head {
-		display: flex;
-		align-items: flex-start;
-		justify-content: space-between;
-		gap: var(--space-4);
-		margin-bottom: var(--space-5);
-		flex-wrap: wrap;
-	}
-	.eyebrow {
-		margin: 0 0 4px;
-		color: var(--accent);
-		font-size: 11px;
-		font-weight: 700;
-		letter-spacing: 0.14em;
-		text-transform: uppercase;
-	}
-	.page-head h1 {
-		margin: 0;
-		font-size: clamp(25px, 3vw, 34px);
-		font-weight: 600;
-		letter-spacing: -0.02em;
-	}
-	.subtitle {
-		max-width: 620px;
-		margin: 6px 0 0;
-		color: var(--text-secondary);
-		font-size: 13px;
-		line-height: 1.6;
-	}
 
 	.toolbar {
 		display: flex;
@@ -226,14 +195,6 @@
 		white-space: nowrap;
 	}
 
-	.notice.error {
-		padding: var(--space-4);
-		border: 1px solid var(--color-danger-border);
-		border-radius: var(--radius-md);
-		background: var(--color-danger-bg);
-		color: var(--color-danger);
-		font-size: 13px;
-	}
 	.loading,
 	.empty {
 		padding: var(--space-8) 0;
@@ -258,10 +219,8 @@
 		padding: 10px 14px;
 		text-align: left;
 		color: var(--text-secondary);
-		font-size: 9px;
+		font-size: 12px;
 		font-weight: 700;
-		letter-spacing: 0.08em;
-		text-transform: uppercase;
 		border-bottom: 1px solid var(--border);
 		white-space: nowrap;
 	}
@@ -281,7 +240,7 @@
 		white-space: nowrap;
 		color: var(--text-secondary);
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: 12px;
 	}
 	.actor,
 	.target {
@@ -295,13 +254,13 @@
 		text-overflow: ellipsis;
 		white-space: nowrap;
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--text-secondary);
 	}
 	.ip {
 		white-space: nowrap;
 		font-family: var(--font-mono);
-		font-size: 11px;
+		font-size: 12px;
 		color: var(--text-secondary);
 	}
 
@@ -312,11 +271,9 @@
 		border-radius: var(--radius-full);
 		background: var(--bg-elevated);
 		color: var(--text-secondary);
-		font-size: 9px;
+		font-size: 12px;
 		font-weight: 700;
 		white-space: nowrap;
-		text-transform: uppercase;
-		letter-spacing: 0.05em;
 	}
 	.tag.admin {
 		background: var(--color-warning-bg);
@@ -359,11 +316,27 @@
 	}
 
 	@media (max-width: 720px) {
-		.page {
-			padding: var(--space-4);
-		}
 		.detail code {
 			max-width: 220px;
 		}
+	}
+
+	.filter-chip {
+		min-height: 32px;
+		border-radius: var(--radius-sm);
+		border-color: var(--md-outline-variant);
+		background: transparent;
+		font-weight: 500;
+	}
+	.filter-chip.active {
+		border-color: transparent;
+		background: var(--md-secondary-container);
+		color: var(--md-on-secondary-container);
+	}
+	.tag {
+		border-radius: var(--radius-sm);
+	}
+	.pager button {
+		border-radius: var(--radius-full);
 	}
 </style>

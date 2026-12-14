@@ -6,7 +6,9 @@
 	 * and the CSS background already set on the parent shows through
 	 * instead. No JS feature-detection needed — that's what <source> is for.
 	 *
-	 * Respects prefers-reduced-motion by never mounting the video at all. */
+	 * Respects prefers-reduced-motion by never mounting the video at all,.
+	 * The footage is space-black: whatever sits directly on it has to be drawn in
+	 * the dark scheme. */
 	let { src, opacity = 0.4 }: { src: string; opacity?: number } = $props();
 
 	let reduceMotion = $state(false);

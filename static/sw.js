@@ -8,7 +8,7 @@
 //   - Pre-cache the manifest, brand-mark, and icon assets on install so the
 //     PWA install flow works offline too.
 
-const VERSION = 'v3';
+const VERSION = 'v4';
 const STATIC_CACHE = `krsz-static-${VERSION}`;
 const SHELL_CACHE = `krsz-shell-${VERSION}`;
 
@@ -31,50 +31,26 @@ const OFFLINE_HTML = `<!doctype html>
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>KRSZ Mail · Offline</title>
 <link rel="icon" href="/favicon.svg" type="image/svg+xml">
-<meta name="theme-color" content="#0d1116" media="(prefers-color-scheme: dark)">
-<meta name="theme-color" content="#e6e9ed" media="(prefers-color-scheme: light)">
+<meta name="theme-color" content="#0f1512" media="(prefers-color-scheme: dark)">
+<meta name="theme-color" content="#eff5f1" media="(prefers-color-scheme: light)">
 <style>
-	:root { color-scheme: dark; }
-	body { margin: 0; min-height: 100vh; background: #0d1116; color: #c5cdd8;
-		font-family: 'JetBrains Mono', ui-monospace, 'SF Mono', monospace;
-		display: grid; place-items: center; padding: 24px; }
-	.card { max-width: 420px; text-align: center; padding: 32px 28px;
-		background: #161b23; border: 1px solid #262d37;
-		box-shadow: 0 1px 2px rgba(0,0,0,0.35), 0 6px 18px rgba(0,0,0,0.28);
-		border-radius: 0; }
-	.brand { display: inline-flex; align-items: center; gap: 10px;
-		margin-bottom: 18px; color: #c5cdd8; font-weight: 700; letter-spacing: -0.5px; }
-	.brand img { width: 28px; height: 28px; }
-	.dot { width: 40px; height: 40px; margin: 0 auto 14px;
-		background: rgba(126, 179, 160, 0.12); color: #7eb3a0;
-		display: grid; place-items: center; font-size: 18px;
-		border: 1px solid rgba(126, 179, 160, 0.28); }
-	h1 { margin: 0 0 10px; font-size: 16px; font-weight: 600;
-		letter-spacing: 0.5px; text-transform: uppercase; }
-	p { margin: 0 0 18px; color: #8995a2; font-size: 12px; line-height: 1.55; }
-	button { display: inline-flex; align-items: center; gap: 7px; padding: 8px 14px;
-		border: 1px solid #7eb3a0; border-radius: 0; background: transparent;
-		color: #7eb3a0; font: inherit; font-weight: 500; cursor: pointer;
-		text-transform: uppercase; letter-spacing: 0.5px; font-size: 11px; }
-	button:hover { background: rgba(126, 179, 160, 0.12); border-color: #92c5b3; color: #92c5b3; }
-	@media (prefers-color-scheme: light) {
-		:root { color-scheme: light; }
-		body { background: #e6e9ed; color: #1c242d; }
-		.card { background: #fafbfc; border-color: #c1c9d2;
-			box-shadow: 0 1px 2px rgba(28,36,45,0.06), 0 6px 18px rgba(28,36,45,0.12); }
-		.brand { color: #1c242d; }
-		.dot { background: rgba(74, 130, 117, 0.12); color: #4a8275;
-			border-color: rgba(74, 130, 117, 0.28); }
-		p { color: #4a5764; }
-		button { border-color: #4a8275; color: #4a8275; }
-		button:hover { background: rgba(74, 130, 117, 0.12); border-color: #5d9689; color: #5d9689; }
-	}
+	:root { color-scheme: light dark; }
+	body { margin: 0; min-height: 100vh; min-height: 100dvh; display: grid; place-items: center; padding: 24px;
+		box-sizing: border-box; background: light-dark(#eff5f1, #0f1512); color: light-dark(#171d1b, #dee4e0);
+		font-family: Roboto, system-ui, sans-serif; font-size: 14px; line-height: 1.45; }
+	.card { max-width: 420px; text-align: center; padding: 40px 32px 32px; border-radius: 28px;
+		background: light-dark(#ffffff, #171d1b); }
+	.brand { display: inline-flex; align-items: center; gap: 12px; margin-bottom: 24px; font-size: 20px; }
+	.brand img { width: 32px; height: 32px; border-radius: 8px; }
+	h1 { margin: 0 0 8px; font-size: 24px; font-weight: 400; }
+	p { margin: 0 0 24px; color: light-dark(#3f4945, #bfc9c4); }
+	button { height: 40px; padding: 0 24px; border: 0; border-radius: 20px; font: inherit; font-weight: 500;
+		cursor: pointer; background: light-dark(#0f6b57, #86d6be); color: light-dark(#ffffff, #00382c); }
 </style>
 </head>
 <body>
 <div class="card">
 	<div class="brand"><img src="/brand-mark.svg" alt="" width="28" height="28">KRSZ Mail</div>
-	<div class="dot">⌁</div>
 	<h1>You&rsquo;re offline</h1>
 	<p>KRSZ Mail needs a connection to load your mailbox. We&rsquo;ll retry as soon as you&rsquo;re back online.</p>
 	<button onclick="location.reload()">Try again</button>

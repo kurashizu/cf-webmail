@@ -219,14 +219,14 @@ export const apiSections: readonly ApiSectionSpec[] = [
 				path: '/api/messages/{id}/move',
 				summary: 'Move to another folder',
 				description:
-					'Moves the message into one of the allowed folders: INBOX, Sent, Drafts, Trash, Junk, or Starred.',
+					'Moves the message into one of the allowed folders: INBOX, Sent, Drafts, Trash, or Starred.',
 				auth: 'session',
 				requestFields: [
 					{
 						name: 'folder',
 						type: 'enum',
 						required: true,
-						values: ['INBOX', 'Sent', 'Drafts', 'Trash', 'Junk', 'Starred'],
+						values: ['INBOX', 'Sent', 'Drafts', 'Trash', 'Starred'],
 						description: 'Destination folder. The Starred folder is virtual — moving there is equivalent to starring.'
 					}
 				],
@@ -252,7 +252,7 @@ export const apiSections: readonly ApiSectionSpec[] = [
 					{
 						name: 'folder',
 						type: 'enum',
-						description: 'Required when `action` is `move`. Must be one of INBOX, Sent, Drafts, Trash, Junk.'
+						description: 'Required when `action` is `move`. Must be one of INBOX, Sent, Drafts, Trash.'
 					}
 				],
 				responseExample: '{ "ok": true, "updated": 24, "action": "read", "folder": null }'

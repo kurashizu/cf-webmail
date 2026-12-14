@@ -79,6 +79,27 @@ vite.config.ts                       # Injects email() + scheduled() handlers
 wrangler.jsonc                       # Bindings + cron "0 3 * * *"
 ```
 
+## UI conventions (Material 3)
+
+- Tokens live in `src/lib/styles/theme.css` (`--md-*`, seed teal). Each colour
+  is declared once with `light-dark()`; never hard-code colours in components.
+  The only exceptions are places CSS variables can't reach: the email body
+  iframe, the offline page in `static/sw.js`, `theme-color` metas and the
+  manifest.
+- Theme preference (system / light / dark) is the `krsz-theme` cookie, stamped
+  on `<html data-theme>` by `hooks.server.ts` (`src/lib/theme.ts`).
+- Use the global classes in `global.css` (`.btn*`, `.icon-btn`, `.field`,
+  `.card`, `.alert`, `.badge`, `.avatar`, `.list-toolbar`) before writing new
+  ones. Icons go through `Icon.svelte`; add glyph paths to `icons.ts`.
+  Confirmations use `confirmDialog()` from `$lib/confirm`, not `confirm()`.
+- Every page in the mail panel has the same frame: `section.mail-page` >
+  `.list-toolbar` (title, back arrow on sub-pages, actions) > `.page-body`
+  (24px gutter, full width). Don't add per-page `max-width` or big headings.
+- Layout has three widths: drawer (≥1100px), rail (761–1099px), bottom bar +
+  FAB (≤760px, document scrolls). Keep safe-area insets when touching fixed
+  elements — the app is installed as a PWA.
+- Keyboard shortcuts find elements by `data-action`, `a.back` and `.main`.
+
 ## Plain-JS boundary
 
 `src/lib/server/mail/inbound.js`, `src/lib/server/mail/outbound.js`,
