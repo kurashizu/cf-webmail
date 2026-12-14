@@ -85,8 +85,10 @@ export const handle: Handle = async ({ event, resolve }) => {
 		transformPageChunk: ({ html }) => {
 			const themeAttr = themeColor ? ` data-theme="${theme}"` : '';
 			html = html.replace('<html lang="en"', `<html lang="${event.locals.locale}"${themeAttr}`);
-			if (themeColor) {
-				html = html.replace(/(<meta name="theme-color" content=")#[0-9a-f]{6}/g, `$1${themeColor}`);
+			// The landing page is dark only.
+			const barColor = event.url.pathname === '/' ? '#0f1512' : themeColor;
+			if (barColor) {
+				html = html.replace(/(<meta name="theme-color" content=")#[0-9a-f]{6}/g, `$1${barColor}`);
 			}
 			return html;
 		}

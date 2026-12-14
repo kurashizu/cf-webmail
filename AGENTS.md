@@ -86,6 +86,8 @@ wrangler.jsonc                       # Bindings + cron "0 3 * * *"
   The only exceptions are places CSS variables can't reach: the email body
   iframe, the offline page in `static/sw.js`, `theme-color` metas and the
   manifest.
+- The landing page is dark only (no theme toggle). Login/register keep a dark
+  backdrop in both themes; only their card follows the theme.
 - Theme preference (system / light / dark) is the `krsz-theme` cookie, stamped
   on `<html data-theme>` by `hooks.server.ts` (`src/lib/theme.ts`).
 - Use the global classes in `global.css` (`.btn*`, `.icon-btn`, `.field`,

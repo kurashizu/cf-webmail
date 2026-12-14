@@ -1,6 +1,6 @@
 <script lang="ts">
 	import Icon from '$lib/components/Icon.svelte';
-	import ThemeToggle from '$lib/components/ThemeToggle.svelte';
+	import { pinDarkThemeColor } from '$lib/theme';
 	import type { PageData } from './$types';
 	import { t } from '$lib/i18n';
 	import LanguagePicker from '$lib/components/LanguagePicker.svelte';
@@ -10,6 +10,9 @@
 	let { data }: { data: PageData } = $props();
 	const tt = (key: string, params?: Record<string, string | number>) =>
 		t(data.locale, key, params);
+
+	// This page is dark only, so the phone's status bar has to be too.
+	$effect(() => pinDarkThemeColor());
 
 	/** Brand slogan — kept in English in every locale because the four letters
 	 * K / R / S / Z are the brand mnemonic (matches `KRSZ Mail`). Each letter is
@@ -44,8 +47,7 @@
 				</a>
 				<div class="nav-actions">
 					<LanguagePicker locale={data.locale} variant="compact" />
-					<ThemeToggle locale={data.locale} />
-					<a href="/login" class="btn">{tt('landing.signInButton')}</a>
+						<a href="/login" class="btn">{tt('landing.signInButton')}</a>
 				</div>
 			</nav>
 		</header>
@@ -94,7 +96,8 @@
 </main>
 
 <style>
-	:global(body) { background: var(--bg-primary); }
+	/* Dark whatever the theme: the footage behind it is space-black. */
+	:global(body:has(.landing)) { color-scheme: dark; }
 	.brand-mark { width: 36px; height: 36px; border-radius: var(--radius-sm); }
 	.landing { position: relative; min-height: 100vh; overflow: hidden; display: flex; flex-direction: column; isolation: isolate; }
 	header { padding: 0 var(--space-6); }
@@ -164,25 +167,22 @@
 			display: none;
 		}
 	}
-	/* The footage is space-black, so the header and hero stay in the dark scheme
-	 * whatever the theme; everything below follows the theme. */
+	.landing {
+		color-scheme: dark;
+		color: var(--md-on-surface);
+		background: var(--md-background);
+	}
 	.stage {
 		position: relative;
 		display: flex;
 		flex: 1 0 auto;
 		flex-direction: column;
-		margin-bottom: var(--space-4);
-		color-scheme: dark;
-		color: var(--md-on-surface);
 		isolation: isolate;
 	}
 	.hero-backdrop {
 		position: absolute;
 		inset: 0;
 		z-index: -1;
-		overflow: hidden;
-		border-radius: 0 0 var(--radius-xl) var(--radius-xl);
-		background: var(--md-background);
 		pointer-events: none;
 	}
 	.hero-backdrop :global(.bg-video) {

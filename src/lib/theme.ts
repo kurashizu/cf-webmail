@@ -20,6 +20,12 @@ function syncThemeColor(mode: ThemeMode) {
 	}
 }
 
+/** For pages that are dark whatever the preference. Returns the undo. */
+export function pinDarkThemeColor(): () => void {
+	syncThemeColor('dark');
+	return () => syncThemeColor(readMode());
+}
+
 function createThemeStore() {
 	const mode = writable<ThemeMode>('system', (set) => {
 		if (typeof document !== 'undefined') set(readMode());

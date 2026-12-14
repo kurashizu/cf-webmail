@@ -58,6 +58,10 @@
 		color: var(--md-on-surface);
 		background: var(--md-background);
 	}
+	/* Overscroll shows the body, so it has to match the page. */
+	:global(body:has(.auth-page)) {
+		color-scheme: dark;
+	}
 	:global(.auth-page .bg-video) {
 		position: fixed;
 		z-index: -1;
