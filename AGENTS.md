@@ -182,6 +182,13 @@ error returns 503 instead of redirecting to /login, and KV hiccups never
 sign anyone out. Old KV `sessions:<accountId>` lists are migrated lazily on
 first use. `destroyAllSessions(db, accountId, kv)` also revokes OAuth tokens.
 
+## API keys
+
+`src/lib/server/auth/api-keys.ts` (migration 0010): per-account `krsz_` keys,
+hashed, no expiry, scoped. Only admin accounts can create or use them. `hooks.server.ts` accepts them on `/api/*` only,
+against a deny-by-default route table (`ROUTE_SCOPES`). Add a new endpoint
+there if keys should reach it. Keys always act with the `user` role.
+
 ## MCP endpoint
 
 `/mcp` is a stateless MCP server (streamable HTTP, JSON responses) with its

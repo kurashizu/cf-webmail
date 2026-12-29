@@ -8,6 +8,7 @@ import {
 	signSession,
 	setSessionCookie
 } from '$lib/server/auth/session';
+import { API_KEY_PREFIX, findApiKeyUser, scopeFor, touchApiKey } from '$lib/server/auth/api-keys';
 import {
 	DEFAULT_LOCALE,
 	COOKIE_NAME,
@@ -43,6 +44,14 @@ export const handle: Handle = async ({ event, resolve }) => {
 
 	const token = event.cookies.get('session');
 	const env = event.platform?.env;
+
+	// API keys: JSON endpoints only. A request that presents one is judged on the
+	// key alone and never falls back to a cookie.
+	const bearer = /^Bearer\s+(\S+)$/i.exec(event.request.headers.get('authorization') || '')?.[1];
+	if (bearer?.startsWith(API_KEY_PREFIX) && event.url.pathname.startsWith('/api/')) {
+		return handleApiKey(event, resolve, bearer);
+	}
+
 	if (token && env) {
 		const authResult = await authenticate(event, env, token);
 		if (authResult === 'unavailable') {
@@ -96,6 +105,41 @@ export const handle: Handle = async ({ event, resolve }) => {
 };
 
 type SessionEnv = NonNullable<App.Platform['env']>;
+
+async function handleApiKey(
+	event: Parameters<Handle>[0]['event'],
+	resolve: Parameters<Handle>[0]['resolve'],
+	key: string
+): Promise<Response> {
+	const fail = (status: number, message: string) =>
+		new Response(JSON.stringify({ message }), {
+			status,
+			headers: { 'content-type': 'application/json', 'cache-control': 'no-store' }
+		});
+	const env = event.platform?.env;
+	if (!env) return fail(503, 'Service temporarily unavailable');
+
+	let user: Awaited<ReturnType<typeof findApiKeyUser>>;
+	try {
+		user = await findApiKeyUser(env.DB, env.SESSIONS, key);
+	} catch (err) {
+		console.error('[auth] API key lookup failed', err);
+		return fail(503, 'Service temporarily unavailable');
+	}
+	if (!user) return fail(401, 'Invalid API key');
+
+	const scope = scopeFor(event.request.method, event.route.id);
+	if (!scope) return fail(403, 'This endpoint is not available to API keys');
+	if (!user.scopes.includes(scope)) return fail(403, `This key lacks the ${scope} scope`);
+
+	// Always the plain user role: a key can never act as an administrator.
+	event.locals.user = { email: user.email, accountId: user.accountId, role: 'user', sid: `apikey:${user.keyId}` };
+	if (user.stale) {
+		const touch = touchApiKey(env.DB, user.keyId).catch((err) => console.warn('[auth] key lastUsed update failed', err));
+		event.platform?.context?.waitUntil(touch);
+	}
+	return resolve(event);
+}
 
 /**
  * Resolve the session cookie into event.locals.user.

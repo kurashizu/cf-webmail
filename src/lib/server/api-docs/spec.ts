@@ -46,7 +46,18 @@ export const apiSections: readonly ApiSectionSpec[] = [
 					'All authenticated endpoints expect the same Session cookie the web UI uses. After signing in at /login, the response Set-Cookie header stores a JWT as `session=...`. Browsers send it back automatically; in scripts, store the cookie jar. Requests without a valid cookie are rejected with 303 to /login (navigational) or 401 JSON (`{"message":"Unauthorized"}`).',
 				auth: 'public',
 				notes:
-					'There is no API-key login. Sessions are minted only through the /login form action. Admins acting via `POST /api/admin/users` must already hold an admin session.'
+					'Scripts can use an API key instead: see API keys below. Admin endpoints always need an admin session.'
+			},
+			{
+				id: 'api-keys',
+				method: '—',
+				path: '/',
+				summary: 'API keys',
+				description:
+					'Administrators can create keys under Settings; send `Authorization: Bearer krsz_...` on /api requests. Keys do not expire and work until revoked. Scopes: `mail.insert` (POST /api/messages), `mail.send` (POST /api/messages/send), `mail.read` (inbox, message bodies, attachments, storage, draft lookup), `mail.modify` (flags, moves, drafts). Admin, invite, settings and permanent-delete endpoints are never available to a key. Send JSON.',
+				auth: 'public',
+				notes:
+					'Keep a key on a server. Never put it in a web page or app that other people can download.'
 			},
 			{
 				id: 'request-format',
@@ -118,6 +129,23 @@ export const apiSections: readonly ApiSectionSpec[] = [
 				],
 				responseExample:
 					'{\n  "messages": [\n    {\n      "id": "5b1a…",\n      "fromAddr": "alice@example.com",\n      "fromName": "Alice",\n      "to": ["you@krsz.in"],\n      "subject": "Hello",\n      "preview": "First 240 chars of the body…",\n      "receivedAt": 1730000000000,\n      "flags": ["\\\\Seen"],\n      "hasAttachments": false,\n      "direction": "incoming"\n    }\n  ]\n}'
+			},
+			{
+				id: 'insert-message',
+				method: 'POST',
+				path: '/api/messages',
+				summary: 'Add a message to your inbox',
+				description:
+					'Stores a message straight into the caller\'s own INBOX without sending anything, for scripts such as a website contact form. `from` is stored as given, so Reply in the web UI answers that address. No attachments. Up to 200,000 characters of text plus html.',
+				auth: 'session',
+				requestFields: [
+					{ name: 'from', type: 'object', required: true, description: '{ address, name? }: who the message is shown as coming from.' },
+					{ name: 'subject', type: 'string', required: true, description: 'Up to 300 characters.' },
+					{ name: 'text', type: 'string', required: false, description: 'Plain text body. text or html is required.' },
+					{ name: 'html', type: 'string', required: false, description: 'HTML body.' }
+				],
+				responseExample: '{ "ok": true, "id": "..." }',
+				notes: 'API keys need the mail.insert scope. 413 means over quota or too large.'
 			},
 			{
 				id: 'send-message',

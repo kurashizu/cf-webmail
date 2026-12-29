@@ -5,6 +5,7 @@
 	import { t, type Locale } from '$lib/i18n';
 	import Icon from '$lib/components/Icon.svelte';
 	import { themeMode } from '$lib/theme';
+	import { confirmDialog } from '$lib/confirm';
 	import LanguagePicker from '$lib/components/LanguagePicker.svelte';
 
 	let { data, form } = $props();
@@ -14,6 +15,7 @@
 	let showPasswords = $state(false);
 	let profileSaving = $state(false);
 	let passwordSaving = $state(false);
+	let keySaving = $state(false);
 
 	let storage = $state<{ used_bytes: number; quota_bytes: number; message_count: number; quota_messages: number } | null>(null);
 	let storageLoading = $state(true);
@@ -168,6 +170,62 @@
 									<div><strong>{tt('admin.users.title')}</strong><span>{tt('admin.users.subtitle')}</span></div>
 									<Icon name="chevron_right" class="arrow" />
 								</a>
+							{/if}
+
+							{#if data.user.role === 'admin'}
+							<section class="card setting-card">
+								<div class="section-heading">
+									<div class="section-icon" aria-hidden="true"><Icon name="lock" /></div>
+									<div><h2>{tt('settings.apiKeysHeading')}</h2><p>{tt('settings.apiKeysSubtitle')}</p></div>
+								</div>
+
+								{#if form?.action === 'createKey' && form?.newKey}
+									<div class="alert success new-key-alert" role="status">
+										<p>{tt('settings.apiKeyCopyNow')}</p>
+										<code class="new-key">{form.newKey}</code>
+									</div>
+								{/if}
+
+								{#if data.apiKeys.length}
+									<ul class="key-list">
+										{#each data.apiKeys as key (key.id)}
+											<li>
+												<div>
+													<strong>{key.name}</strong>
+													<span>…{key.hint} · {key.scopes}</span>
+													<span>{key.last_used_at ? tt('settings.apiKeyLastUsed', { date: new Date(key.last_used_at).toLocaleString() }) : tt('settings.apiKeyNeverUsed')}</span>
+												</div>
+												<form method="POST" action="?/revokeKey" use:enhance={async ({ cancel }) => {
+													const ok = await confirmDialog({ title: tt('settings.apiKeyRevoke'), body: tt('settings.apiKeyRevokeConfirm', { name: key.name }), confirmLabel: tt('settings.apiKeyRevoke'), cancelLabel: tt('common.cancel'), danger: true });
+													if (!ok) cancel();
+												}}>
+													<input type="hidden" name="id" value={key.id} />
+													<button class="btn btn-text" type="submit">{tt('settings.apiKeyRevoke')}</button>
+												</form>
+											</li>
+										{/each}
+									</ul>
+								{/if}
+
+								<form method="POST" action="?/createKey" use:enhance={() => {
+									keySaving = true;
+									return async ({ update, result }) => {
+										await update({ reset: result.type === 'success' });
+										keySaving = false;
+									};
+								}}>
+									<label class="field"><span>{tt('settings.apiKeyName')}</span><input name="name" type="text" maxlength="60" required autocomplete="off" /></label>
+									<div class="scopes">
+										<label class="toggle"><input type="checkbox" name="scopes" value="mail.insert" /><span>{tt('settings.apiScopeInsert')}</span></label>
+										<label class="toggle"><input type="checkbox" name="scopes" value="mail.send" /><span>{tt('settings.apiScopeSend')}</span></label>
+										<label class="toggle"><input type="checkbox" name="scopes" value="mail.read" /><span>{tt('settings.apiScopeRead')}</span></label>
+										<label class="toggle"><input type="checkbox" name="scopes" value="mail.modify" /><span>{tt('settings.apiScopeModify')}</span></label>
+									</div>
+									<label class="field"><span>{tt('settings.currentPassword')}</span><input name="current_password" type="password" required autocomplete="current-password" /></label>
+									{#if form?.action === 'createKey' && form?.error}<div class="alert error" role="alert">{form.error}</div>{/if}
+									<div class="form-actions"><button class="btn btn-primary" type="submit" disabled={keySaving}>{keySaving ? tt('common.saving') : tt('settings.apiKeyCreate')}</button></div>
+								</form>
+							</section>
 							{/if}
 
 							<section class="card setting-card storage-card">
@@ -341,6 +399,43 @@
 		gap: var(--space-3);
 		margin-top: var(--space-4);
 		cursor: pointer;
+	}
+	.key-list {
+		list-style: none;
+		margin: 0 0 var(--space-4);
+		padding: 0;
+		display: grid;
+		gap: var(--space-3);
+	}
+	.key-list li {
+		display: flex;
+		align-items: center;
+		justify-content: space-between;
+		gap: var(--space-3);
+	}
+	.key-list li > div {
+		display: grid;
+		min-width: 0;
+	}
+	.key-list span {
+		color: var(--md-on-surface-variant);
+		font-size: 12px;
+	}
+	.new-key-alert {
+		display: block;
+		margin: 0 0 var(--space-4);
+	}
+	.new-key-alert p {
+		margin: 0 0 var(--space-2);
+	}
+	.new-key {
+		display: block;
+		word-break: break-all;
+		user-select: all;
+	}
+	.scopes {
+		display: grid;
+		margin-bottom: var(--space-3);
 	}
 	.form-actions {
 		display: flex;

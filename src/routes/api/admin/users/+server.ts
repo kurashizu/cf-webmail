@@ -130,6 +130,7 @@ export const POST: RequestHandler = async ({ locals, platform, request }) => {
 					const hash = await hashPassword(password, salt, PASSWORD_ITERATIONS);
 					await updateAccountPassword(env.DB, body.id, hash, salt, PASSWORD_ITERATIONS);
 					await destroyAllSessions(env.DB, body.id, env.SESSIONS);
+					await env.DB.prepare('DELETE FROM api_keys WHERE account_id = ?').bind(body.id).run();
 					break;
 				}
 				case 'set_quota': {
